@@ -62,7 +62,11 @@ class GovProcurementAPIClient:
         self.max_retries = max_retries
         self.base_backoff_seconds = base_backoff_seconds
         self.timeout_seconds = timeout_seconds
+        from requests.adapters import HTTPAdapter
         self.session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32)
+        self.session.mount("https://", adapter)
+        self.session.mount("http://", adapter)
         self.session.headers.update({
             "Accept": "application/json",
             "User-Agent": "GovTech-NLLC-AuditEngine/1.0 (Compliance Lei 14.133/2021; IN 65/2021)",
@@ -290,8 +294,8 @@ class GovProcurementAPIClient:
             if uasg:
                 base_params["codigoUasg"] = str(uasg).strip()
 
-            block_pages = max_pages if b_idx == 0 else min(max_pages, 2)
-            block_cap = 120 if b_idx == 0 else 80
+            block_pages = min(max_pages, 2) if b_idx == 0 else 1
+            block_cap = 60 if b_idx == 0 else 35
             recs: List[Dict[str, Any]] = []
             current_page = 1
             try:
@@ -318,11 +322,11 @@ class GovProcurementAPIClient:
         if len(blocks) == 1:
             raw_records = _fetch_block(blocks[0])
         else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(blocks))) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
                 for chunk in ex.map(_fetch_block, blocks):
                     raw_records.extend(chunk)
 
-        # Deduplica por idItemCompra / idCompra caso haja sobreposição nas fronteiras de datas
+        # Deduplica por idItemCompra / idCompra e limita a 120 cotações mais recentes (evita travar navegador/ZIP)
         seen_ids = set()
         deduped_records: List[Dict[str, Any]] = []
         for rec in raw_records:
@@ -331,7 +335,8 @@ class GovProcurementAPIClient:
                 continue
             seen_ids.add(rk)
             deduped_records.append(rec)
-        raw_records = deduped_records
+        deduped_records.sort(key=lambda r: str(r.get("dataCompra") or r.get("dataResultado") or ""), reverse=True)
+        raw_records = deduped_records[:120]
 
         item_description = (
             str(raw_records[0].get("descricaoItem") or f"Item Catálogo {catalog_code}").strip()

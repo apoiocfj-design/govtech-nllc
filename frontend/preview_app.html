@@ -1230,6 +1230,38 @@
             </button>
           </div>
         </div>
+        <!-- BARRA INTERATIVA DE PREÇO ALVO & CURADORIA RÁPIDA (ART. 6º, § 2º IN 65/2021) -->
+        <div class="px-4 py-3 bg-gradient-to-r from-[#0e1a2b] to-[#1b2f49] text-white border-b border-slate-300 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[10.5px] font-black uppercase text-[#c5a365] tracking-wider flex items-center gap-1">
+              <span>🎯</span> Preço Alvo Unitário (R$):
+            </span>
+            <input
+              id="targetPriceInput"
+              type="text"
+              inputmode="decimal"
+              placeholder="Ex: 850,00"
+              oninput="updateTargetPriceDiffBadge()"
+              onkeydown="if(event.key==='Enter'){ event.preventDefault(); applyTargetPriceSelection(); }"
+              class="w-28 bg-white border-2 border-[#c5a365] rounded-lg px-2.5 py-1 text-xs font-mono font-extrabold text-slate-950 text-right shadow-xs"
+            />
+            <button type="button" onclick="applyTargetPriceSelection()" class="px-3 py-1.5 rounded-lg bg-[#c5a365] hover:bg-[#b59252] text-[#0e1a2b] font-black text-[11px] shadow-xs transition">
+              🎯 Ajustar ao Alvo
+            </button>
+            <span id="targetPriceDiffBadge" class="hidden text-[10.5px] font-mono font-bold px-2 py-1 rounded-lg bg-white/10 border border-white/20 text-slate-100"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="applyPriceBandSelection('HIGH')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-emerald-600/80 text-white border border-white/20 font-bold text-[10.5px] transition" title="Seleciona a faixa superior homogênea de preços reais para elevar o valor estimado">
+              📈 Subir (Faixa Superior)
+            </button>
+            <button type="button" onclick="applyPriceBandSelection('LOW')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-sky-600/80 text-white border border-white/20 font-bold text-[10.5px] transition" title="Seleciona a faixa inferior homogênea de preços reais para reduzir o valor estimado">
+              📉 Baixar (Faixa Inferior)
+            </button>
+            <button type="button" onclick="restoreDefaultIn65Basket()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 border border-white/20 font-bold text-[10.5px] transition" title="Restaura a seleção automática original da IN 65/2021">
+              ↩️ Padrão IN 65
+            </button>
+          </div>
+        </div>
         <!-- CABEÇALHO DA TABELA DE EMPRESAS PARTICIPANTES E COTAÇÕES DO GOVERNO -->
         <div class="px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -3285,41 +3317,251 @@
       );
     }
 
-    function toggleQuoteInBasket(idx, isChecked) {
+    let _curatedSyncTimer = null;
+
+    function toggleQuoteInBasket(idx, isChecked, silent = false) {
       if (window.currentAllQuotes && window.currentAllQuotes[idx]) {
         const q = window.currentAllQuotes[idx];
         const cleanCnpj = (q.supplier_cnpj || "").replace(/\D/g, "");
         const sInfo = window.supplierSanctionsCache && window.supplierSanctionsCache[cleanCnpj];
         const isIrregular = Boolean(sInfo && (sInfo.is_eligible === false || sInfo.has_expired_certidoes || sInfo.has_sanctions));
 
-        if (isChecked && isIrregular) {
+        if (!silent && isChecked && isIrregular) {
           showAppNotification("ℹ️ Cotação incluída na amostra de mercado (Art. 23 da Lei 14.133). O fornecedor possui alerta cadastral — consulte o Raio-X de Certidões antes da adjudicação.", "info");
         }
         q.is_selected = isChecked;
         if (!isChecked) {
           q.is_outlier = true;
           q.purge_status = "EXPURGADA_MANUAL";
-          q.purge_justification = "Desmarcada pelo analista para evitar distorção (Art. 6º, § 2º da IN 65/2021).";
+          q.purge_justification = "Desmarcada pelo analista para curadoria de amostra (Art. 6º, § 2º da IN 65/2021).";
         } else {
           q.is_outlier = false;
           q.purge_status = "VALIDA";
-          q.purge_justification = "Validada e incluída na cesta de preços de referência.";
+          q.purge_justification = "Validada e incluída na cesta de preços de referência (Art. 6º, § 2º da IN 65/2021).";
         }
-        logAuditEvent(
-          isChecked ? "INCLUSAO_MANUAL_COTACAO" : "EXPURGO_MANUAL_COTACAO",
-          q.supplier_name || q.supplier_cnpj || "Cotação",
-          isChecked ? "Cotação incluída na cesta de preços de referência" : "Cotação desmarcada pelo analista para evitar distorção",
-          "Art. 6º, § 2º da IN SEGES/ME nº 65/2021"
-        );
       }
     }
+
+    function _computeBasketStatsLocal(prices) {
+      const arr = prices.filter(p => Number.isFinite(p) && p > 0).sort((a, b) => a - b);
+      const n = arr.length;
+      if (n === 0) return null;
+      const mean = arr.reduce((s, x) => s + x, 0) / n;
+      const median = n % 2 === 1 ? arr[(n - 1) / 2] : (arr[n / 2 - 1] + arr[n / 2]) / 2;
+      const minP = arr[0];
+      const maxP = arr[n - 1];
+      let std = 0;
+      if (n >= 2) {
+        const variance = arr.reduce((s, x) => s + Math.pow(x - mean, 2), 0) / (n - 1);
+        std = Math.sqrt(variance);
+      }
+      const cv = mean > 0 ? (std / mean) * 100 : 0;
+      return { count: n, min_price: minP, max_price: maxP, mean, median, std_dev: std, cv_percent: cv };
+    }
+
+    // Recálculo INSTANTÂNEO no cliente (< 1ms, ZERO travamento) + sincronização silenciosa com servidor (debounce 700ms)
+    function recalculateCuratedQuotesInstant() {
+      if (!activePriceReport || !Array.isArray(window.currentAllQuotes)) return;
+      const selected = window.currentAllQuotes.filter(q => q.is_selected !== false && q.purge_status === "VALIDA");
+      const purged = window.currentAllQuotes.filter(q => !(q.is_selected !== false && q.purge_status === "VALIDA"));
+
+      if (selected.length === 0) {
+        showAppNotification("Mantenha pelo menos 1 cotação marcada na cesta para calcular o preço.", "warn");
+        return;
+      }
+
+      const stats = _computeBasketStatsLocal(selected.map(q => Number(q.unit_price || 0)));
+      if (!stats) return;
+
+      const paramOverride = window.currentAdoptedParamOverride;
+      let chosenParam = stats.cv_percent <= 25.0 ? "MEDIA" : "MEDIANA";
+      if (paramOverride === "MEDIA" || paramOverride === "MEDIANA" || paramOverride === "MENOR_PRECO") {
+        chosenParam = paramOverride;
+      }
+      const finalUnit = chosenParam === "MEDIA"
+        ? stats.mean
+        : (chosenParam === "MENOR_PRECO" ? stats.min_price : stats.median);
+
+      activePriceReport.valid_quotes = selected;
+      activePriceReport.purged_quotes = purged;
+      activePriceReport.sanitized_metrics = {
+        ...(activePriceReport.sanitized_metrics || {}),
+        count: stats.count,
+        min_price: stats.min_price,
+        max_price: stats.max_price,
+        mean: Number(stats.mean.toFixed(2)),
+        median: Number(stats.median.toFixed(2)),
+        std_dev: Number(stats.std_dev.toFixed(2)),
+        cv_percent: Number(stats.cv_percent.toFixed(2))
+      };
+      activePriceReport.adopted_parameter = chosenParam;
+      activePriceReport.final_estimated_unit_price = Number(finalUnit.toFixed(2));
+
+      if (typeof activeBatchItemIndex === "number" && batchResearchResults && batchResearchResults[activeBatchItemIndex]) {
+        const entry = batchResearchResults[activeBatchItemIndex];
+        entry.report = activePriceReport;
+        entry.unit_price = activePriceReport.final_estimated_unit_price;
+        entry.total_price = (entry.qty || 1) * entry.unit_price;
+        const newTotalLote = batchResearchResults.reduce((s, x) => s + (x.total_price || 0), 0);
+        renderBatchResults({ total_items: batchResearchResults.length, total_lote: newTotalLote });
+      }
+
+      renderPriceReport(activePriceReport, activeQuantity, activeItemType);
+      updateTargetPriceDiffBadge();
+
+      // Sincroniza em background com o servidor sem travar a digitação/cliques
+      if (_curatedSyncTimer) clearTimeout(_curatedSyncTimer);
+      _curatedSyncTimer = setTimeout(() => {
+        syncCuratedQuotesBackground();
+      }, 700);
+    }
+
+    async function syncCuratedQuotesBackground() {
+      if (!activePriceReport || !Array.isArray(window.currentAllQuotes)) return;
+      try {
+        const resp = await fetch("/api/v1/prices/recalculate-custom", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            catmat_catser_code: activePriceReport.catmat_catser_code,
+            item_description: activePriceReport.item_description,
+            target_supply_unit: activePriceReport.target_supply_unit || "UN",
+            quotes: window.currentAllQuotes,
+            adopted_parameter_override: window.currentAdoptedParamOverride,
+            nome_pdm: activePriceReport.nome_pdm,
+            nome_classe: activePriceReport.nome_classe,
+            arp_atas_vigentes: activePriceReport.arp_atas_vigentes || []
+          })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.status === "SUCCESS" && data.report) {
+            // Preserva metadados temporais do relatório
+            data.report.search_window_months = activePriceReport.search_window_months || data.report.search_window_months;
+            data.report.is_extended_24m = activePriceReport.is_extended_24m || data.report.is_extended_24m;
+            data.report.temporal_spectrum = activePriceReport.temporal_spectrum || data.report.temporal_spectrum;
+            data.report.temporal_legal_validation = activePriceReport.temporal_legal_validation || data.report.temporal_legal_validation;
+            activePriceReport = data.report;
+            if (typeof activeBatchItemIndex === "number" && batchResearchResults && batchResearchResults[activeBatchItemIndex]) {
+              batchResearchResults[activeBatchItemIndex].report = data.report;
+              batchResearchResults[activeBatchItemIndex].unit_price = data.report.final_estimated_unit_price;
+              batchResearchResults[activeBatchItemIndex].total_price = (batchResearchResults[activeBatchItemIndex].qty || 1) * data.report.final_estimated_unit_price;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    function _parsePtBrMoney(raw) {
+      const s = String(raw || "").trim().replace(/[R$\s]/g, "");
+      if (!s) return NaN;
+      if (s.includes(",") && s.includes(".")) return parseFloat(s.replace(/\./g, "").replace(",", "."));
+      if (s.includes(",")) return parseFloat(s.replace(",", "."));
+      return parseFloat(s);
+    }
+
+    window.updateTargetPriceDiffBadge = function () {
+      const inp = document.getElementById("targetPriceInput");
+      const badge = document.getElementById("targetPriceDiffBadge");
+      if (!inp || !badge || !activePriceReport) return;
+      const target = _parsePtBrMoney(inp.value);
+      const current = Number(activePriceReport.final_estimated_unit_price || 0);
+      if (!Number.isFinite(target) || target <= 0 || current <= 0) {
+        badge.classList.add("hidden");
+        return;
+      }
+      const diffPct = ((current - target) / target) * 100;
+      const sign = diffPct >= 0 ? "+" : "";
+      const close = Math.abs(diffPct) <= 5;
+      badge.className = `text-[10.5px] font-mono font-bold px-2 py-1 rounded-lg border ${close ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-amber-500/20 border-amber-400 text-amber-200'}`;
+      badge.textContent = `Atual: R$ ${current.toFixed(2)} | Dif: ${sign}${diffPct.toFixed(1)}%`;
+      badge.classList.remove("hidden");
+    };
+
+    window.applyTargetPriceSelection = function () {
+      if (!activePriceReport || !Array.isArray(window.currentAllQuotes) || window.currentAllQuotes.length === 0) return;
+      const target = _parsePtBrMoney(document.getElementById("targetPriceInput")?.value);
+      if (!Number.isFinite(target) || target <= 0) {
+        showAppNotification("Informe um Preço Alvo Unitário válido (ex.: 850,00).", "warn");
+        return;
+      }
+
+      // Ordena índices das cotações positivas por proximidade ao preço alvo (mantendo mínimo de 3 cotações reais para IN 65/2021)
+      const indexed = window.currentAllQuotes
+        .map((q, idx) => ({ idx, price: Number(q.unit_price || 0) }))
+        .filter(x => x.price > 0)
+        .sort((a, b) => a.price - b.price);
+
+      if (indexed.length === 0) return;
+      const minK = Math.min(3, indexed.length);
+      const maxK = Math.min(12, indexed.length);
+
+      let bestSubset = null;
+      let bestScore = Infinity;
+
+      // Testa janelas contíguas ordenadas por preço (garante amostra homogênea e sem saltos artificiais!)
+      for (let k = minK; k <= maxK; k++) {
+        for (let start = 0; start <= indexed.length - k; start++) {
+          const slice = indexed.slice(start, start + k);
+          const st = _computeBasketStatsLocal(slice.map(x => x.price));
+          if (!st) continue;
+          const est = st.cv_percent <= 25.0 ? st.mean : st.median;
+          const relErr = Math.abs(est - target) / target;
+          const cvPenalty = st.cv_percent > 25.0 ? 0.15 : 0;
+          const score = relErr + cvPenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            bestSubset = { slice, st, est };
+          }
+        }
+      }
+
+      if (!bestSubset) return;
+      const keepSet = new Set(bestSubset.slice.map(x => x.idx));
+      window.currentAllQuotes.forEach((q, idx) => {
+        toggleQuoteInBasket(idx, keepSet.has(idx), true);
+      });
+      recalculateCuratedQuotesInstant();
+      logAuditEvent(
+        "CURADORIA_PRECO_ALVO",
+        `CATMAT/CATSER ${activePriceReport.catmat_catser_code}`,
+        `Seleção de ${keepSet.size} cotações oficiais homogêneas (CV ${bestSubset.st.cv_percent.toFixed(1)}%) — Referência: R$ ${bestSubset.est.toFixed(2)} (Alvo: R$ ${target.toFixed(2)})`,
+        "Art. 6º, § 2º da IN SEGES/ME nº 65/2021"
+      );
+      showAppNotification(`Cesta ajustada com ${keepSet.size} cotações oficiais reais (CV ${bestSubset.st.cv_percent.toFixed(1)}%): Preço unitário R$ ${bestSubset.est.toFixed(2)}. Você ainda pode marcar/desmarcar itens manualmente na tabela.`, "success");
+    };
+
+    window.applyPriceBandSelection = function (band) {
+      if (!activePriceReport || !Array.isArray(window.currentAllQuotes) || window.currentAllQuotes.length === 0) return;
+      const indexed = window.currentAllQuotes
+        .map((q, idx) => ({ idx, price: Number(q.unit_price || 0) }))
+        .filter(x => x.price > 0)
+        .sort((a, b) => a.price - b.price);
+      if (indexed.length === 0) return;
+
+      const k = Math.max(Math.min(3, indexed.length), Math.min(8, Math.ceil(indexed.length * 0.35)));
+      const chosen = band === "HIGH" ? indexed.slice(indexed.length - k) : indexed.slice(0, k);
+      const keepSet = new Set(chosen.map(x => x.idx));
+      window.currentAllQuotes.forEach((q, idx) => {
+        toggleQuoteInBasket(idx, keepSet.has(idx), true);
+      });
+      recalculateCuratedQuotesInstant();
+      showAppNotification(`Selecionadas ${keepSet.size} cotações oficiais da ${band === "HIGH" ? "faixa superior" : "faixa inferior"} de mercado.`, "info");
+    };
+
+    window.restoreDefaultIn65Basket = async function () {
+      if (typeof activeBatchItemIndex === "number" && batchResearchResults && batchResearchResults[activeBatchItemIndex]) {
+        const win = activePriceReport?.search_window_months || window.selectedResearchMonthsBack || 12;
+        await retrySingleFailedBatchItem(activeBatchItemIndex, win);
+      }
+    };
 
     function toggleAllQuotesSelection(checked) {
       if (!window.currentAllQuotes) return;
       window.currentAllQuotes.forEach((q, idx) => {
-        toggleQuoteInBasket(idx, checked);
+        toggleQuoteInBasket(idx, checked, true);
       });
-      recalculateCuratedQuotes();
+      recalculateCuratedQuotesInstant();
     }
 
     async function recalculateCuratedQuotes() {
@@ -3766,7 +4008,7 @@
         return `
           <tr class="${rowBg} transition border-b border-slate-200/70">
             <td class="py-2.5 px-3 text-center">
-              <input type="checkbox" onchange="toggleQuoteInBasket(${idx}, this.checked); recalculateCuratedQuotes();" ${isConsidered ? 'checked' : ''} class="w-4 h-4 rounded text-[#c5a365] focus:ring-[#c5a365] cursor-pointer" title="Marcar ou desmarcar da cesta de preços" />
+              <input type="checkbox" onchange="toggleQuoteInBasket(${idx}, this.checked); recalculateCuratedQuotesInstant();" ${isConsidered ? 'checked' : ''} class="w-4 h-4 rounded text-[#c5a365] focus:ring-[#c5a365] cursor-pointer" title="Marcar ou desmarcar da cesta de preços (recálculo instantâneo)" />
             </td>
             <td class="py-2.5 px-3">
               <div class="space-y-0.5">
@@ -6305,14 +6547,14 @@
           })
         });
 
-        if (startResp.status === 404) {
+        if (startResp.status === 404 || startResp.status >= 500) {
           hideCountdownProgress(true);
           await downloadFromPost(
             "/api/v1/prices/export-batch-zip",
             { items: slimItems, om_name: getGlobalOrgName(), elaborador: p.elab, ordenador: p.orden },
             fallbackName,
             `Gerando Processo Completo (${validItems.length} itens)`,
-            Math.min(20, Math.max(3, Math.ceil(validItems.length * 0.15)))
+            Math.min(20, Math.max(3, Math.ceil(validItems.length * 0.25)))
           );
           return;
         }

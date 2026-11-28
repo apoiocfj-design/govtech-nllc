@@ -1349,7 +1349,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         "report": rep,
                     }
 
-                with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                     results = list(pool.map(_research_one, list(enumerate(items_in, start=1))))
                 total_lote = sum(r["total_price"] for r in results)
 
