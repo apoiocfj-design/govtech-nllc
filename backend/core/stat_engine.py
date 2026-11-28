@@ -157,6 +157,8 @@ class IN65ResearchReport:
     search_window_months: int = 12
     is_extended_24m: bool = False
     fallback_24m_note: Optional[str] = None
+    temporal_spectrum: str = "<=12M"
+    temporal_legal_validation: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

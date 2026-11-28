@@ -641,14 +641,32 @@
         </div>
 
         <!-- PASSO 2 -->
-        <div id="stepCard2" class="rounded-2xl border-2 border-slate-200 bg-white p-4 flex flex-col gap-3">
+        <div id="stepCard2" class="rounded-2xl border-2 border-slate-200 bg-white p-4 flex flex-col gap-2.5">
           <div class="flex items-center gap-2">
-            <span class="w-7 h-7 rounded-full bg-[#3b6e5c] text-white text-xs font-black flex items-center justify-center">2</span>
+            <span class="w-7 h-7 rounded-full bg-[#3b6e5c] text-white text-xs font-black flex items-center justify-center shrink-0">2</span>
             <div>
               <h3 class="text-sm font-black text-[#1e2d3d]">Pesquisar Preços no Governo</h3>
-              <p class="text-[11px] text-slate-500 leading-snug">Única consulta ao Compras.gov.br: coleta, saneia outliers e calcula o preço de referência de cada item marcado.</p>
+              <p class="text-[11px] text-slate-500 leading-snug">Escolha o espectro temporal (de 12 em 12 meses até 48M) e execute a pesquisa saneada.</p>
             </div>
           </div>
+
+          <!-- Seletor de Faixa Temporal (12M | 24M | 36M | 48M) -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-black uppercase text-slate-500 tracking-wider">Faixa Temporal da Pesquisa:</span>
+              <span id="temporalSpectrumTag" class="text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">Padrão IN 65</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="Selecionar faixa temporal em meses">
+              <button type="button" id="btnWin12" onclick="setResearchMonthsBack(12)" class="py-1.5 rounded-lg text-[11px] font-black bg-[#1e2d3d] text-[#c5a365] shadow-xs transition">12M</button>
+              <button type="button" id="btnWin24" onclick="setResearchMonthsBack(24)" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white transition">24M</button>
+              <button type="button" id="btnWin36" onclick="setResearchMonthsBack(36)" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white transition">36M</button>
+              <button type="button" id="btnWin48" onclick="setResearchMonthsBack(48)" class="py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white transition">48M</button>
+            </div>
+            <p id="temporalLegalHint" class="text-[10px] leading-snug text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1 font-medium">
+              <strong>≤ 12 meses:</strong> Regra geral (Art. 5º, I da IN 65/2021) — plena conformidade temporal.
+            </p>
+          </div>
+
           <button id="btnProcessBatch" onclick="processBatchResearch()" class="mt-auto h-10 bg-[#3b6e5c] hover:bg-[#2d5849] disabled:opacity-40 disabled:cursor-not-allowed text-white font-black px-3 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5 border border-[#4d8571]/50">
             <i data-lucide="rocket" class="w-4 h-4"></i> <span id="btnProcessBatchLabel">Pesquisar Preços no Compras.gov.br</span>
           </button>
@@ -877,6 +895,25 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- VALIDADE JURÍDICA DO ESPECTRO TEMPORAL + ALTERNADOR 12M / 24M / 36M / 48M POR ITEM -->
+      <div id="temporalValidationCard" class="hidden rounded-xl p-3.5 border space-y-2 transition">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="temporalValBadge" class="text-[10px] font-black px-2 py-0.5 rounded uppercase">≤12M</span>
+            <h4 id="temporalValTitle" class="text-xs font-extrabold uppercase">Validade Jurídica — Janela Prioritária (≤ 12 meses)</h4>
+          </div>
+          <div class="flex items-center gap-1 bg-white/80 p-0.5 rounded-lg border border-slate-300/80" title="Alternar espectro temporal deste item (12 em 12 meses até 48M)">
+            <span class="text-[9.5px] font-black uppercase text-slate-500 px-1.5">Rever faixa:</span>
+            <button type="button" id="itemWinBtn12" onclick="recheckActiveItemWindow(12)" class="px-2 py-0.5 rounded text-[10px] font-bold transition">12M</button>
+            <button type="button" id="itemWinBtn24" onclick="recheckActiveItemWindow(24)" class="px-2 py-0.5 rounded text-[10px] font-bold transition">24M</button>
+            <button type="button" id="itemWinBtn36" onclick="recheckActiveItemWindow(36)" class="px-2 py-0.5 rounded text-[10px] font-bold transition">36M</button>
+            <button type="button" id="itemWinBtn48" onclick="recheckActiveItemWindow(48)" class="px-2 py-0.5 rounded text-[10px] font-bold transition">48M</button>
+          </div>
+        </div>
+        <div id="temporalValBasis" class="text-[10.5px] font-bold opacity-90"></div>
+        <p id="temporalValCaveat" class="text-[11px] leading-relaxed"></p>
       </div>
 
       <!-- ALERTA DE AUDITORIA: MENOS DE 3 COTAÇÕES (DESPACHO DA AUTORIDADE) -->
@@ -5723,13 +5760,14 @@
       }
       renderBatchTray();
 
-      // Se ainda não checamos a demanda de 12 meses desse código, checa em background
+      // Se ainda não checamos a demanda desse código, checa em background até a janela selecionada
       if (!(key in window.catalogDemandMap)) {
         try {
+          const reqMonths = window.selectedResearchMonthsBack || 12;
           const resp = await fetch("/api/v1/catalog/check-demand", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [{ code: codeNum, type: normType }], months_back: 12 })
+            body: JSON.stringify({ items: [{ code: codeNum, type: normType }], months_back: reqMonths })
           });
           if (resp.ok) {
             const data = await resp.json();
@@ -5742,9 +5780,9 @@
               }
             }
             if (dInfo && !dInfo.has_demand) {
-              showAppNotification(`Atenção: O código ${codeNum} incluído no lote não teve compras homologadas nos últimos 24 meses (marcado em vermelho abaixo).`, "warn");
+              showAppNotification(`Atenção: O código ${codeNum} não teve compras homologadas nos últimos ${dInfo.window_months || Math.max(24, reqMonths)} meses. Você pode ampliar a faixa até 48M no Passo 2.`, "warn");
             } else if (dInfo && dInfo.used_24m_window) {
-              showAppNotification(`Ressalva (IN 65/2021): O código ${codeNum} não teve compras nos últimos 12 meses, mas possui ${dInfo.total_quotes_12m} compra(s) na janela ampliada de 13 a 24 meses — será pesquisado com justificativa normativa automática.`, "info");
+              showAppNotification(`Ressalva (${dInfo.temporal_spectrum || (dInfo.window_months + 'M')}): O código ${codeNum} possui ${dInfo.total_quotes_12m} compra(s) na janela ampliada — será pesquisado com fundamentação jurídica reforçada (IN 65/2021).`, "info");
             }
             renderBatchTray();
           }
@@ -6511,16 +6549,22 @@
         const key = `${(it.type || 'MATERIAL').toUpperCase()}:${it.code}`;
         const dem = demandMap[key];
         const noDemand = dem && !dem.has_demand;
-        const isExt24Dem = dem && dem.has_demand && dem.used_24m_window;
+        const isExtDem = dem && dem.has_demand && dem.used_24m_window;
+        const demWin = (dem && dem.window_months) || 12;
+        const demSpec = (dem && dem.temporal_spectrum) || (demWin <= 12 ? "<=12M" : demWin <= 24 ? "13-24M" : demWin <= 36 ? "25-36M" : "37-48M");
         const rowCls = noDemand
           ? "bg-rose-950/70 border-l-4 border-l-rose-500"
-          : (isExt24Dem ? "bg-amber-950/40 border-l-4 border-l-amber-400" : "hover:bg-slate-800/60");
-        let statusPill = `<span class="text-[10px] text-slate-400 ml-1">⏳ Verificando compras no Gov (12m / 24m)...</span>`;
+          : (isExtDem ? "bg-amber-950/40 border-l-4 border-l-amber-400" : "hover:bg-slate-800/60");
+        let statusPill = `<span class="text-[10px] text-slate-400 ml-1">⏳ Verificando compras no Gov (12M–48M)...</span>`;
         if (dem) {
           if (noDemand) {
-            statusPill = `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded bg-[#9e4747] text-white text-[10px] font-bold">🚫 Sem compras em até 24 meses — será ignorado</span>`;
-          } else if (isExt24Dem) {
-            statusPill = `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/50 text-[10px] font-bold" title="Pesquisa ampliada excepcionalmente para 13 a 24 meses (IN SEGES/ME nº 65/2021). O relatório emitirá automaticamente a ressalva e justificativa jurídica.">⏳ ${dem.total_quotes_12m} compra(s) (13–24m • com ressalva IN 65/2021)</span>`;
+            statusPill = `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded bg-[#9e4747] text-white text-[10px] font-bold">🚫 Sem compras em até ${demWin} meses</span>`;
+          } else if (isExtDem) {
+            const pillColor = demWin <= 24
+              ? "bg-amber-500/20 text-amber-200 border border-amber-400/50"
+              : (demWin <= 36 ? "bg-orange-500/20 text-orange-200 border border-orange-400/50" : "bg-rose-500/20 text-rose-200 border border-rose-400/50");
+            const ressalvaTxt = demWin <= 24 ? "ressalva IN 65/2021" : (demWin <= 36 ? "ressalva reforçada • IPCA" : "validação crítica • OD");
+            statusPill = `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded ${pillColor} text-[10px] font-bold" title="Série histórica ampliada (${demSpec}). Os relatórios emitirão automaticamente a fundamentação jurídica reforçada da IN SEGES/ME nº 65/2021.">⏳ ${dem.total_quotes_12m} compra(s) (${demSpec} • ${ressalvaTxt})</span>`;
           } else {
             statusPill = `<span class="inline-block ml-1.5 px-1.5 py-0.5 rounded bg-[#3b6e5c]/30 text-emerald-200 border border-[#3b6e5c]/50 text-[10px] font-bold">✅ ${dem.total_quotes_12m} compras (12m)</span>`;
           }
@@ -6562,8 +6606,131 @@
       }).join("");
     }
 
+    window.selectedResearchMonthsBack = 12;
+
+    const TEMPORAL_LEGAL_META = {
+      12: {
+        tag: "Padrão IN 65",
+        tagCls: "bg-emerald-100 text-emerald-800 border border-emerald-300",
+        hintCls: "text-emerald-800 bg-emerald-50 border border-emerald-200",
+        hintHtml: "<strong>≤ 12 meses:</strong> Regra geral (Art. 5º, I da IN 65/2021) — plena conformidade temporal (amplia p/ 24M se vazio)."
+      },
+      24: {
+        tag: "Ressalva IN 65",
+        tagCls: "bg-amber-100 text-amber-900 border border-amber-300",
+        hintCls: "text-amber-900 bg-amber-50 border border-amber-300",
+        hintHtml: "<strong>13–24 meses:</strong> Janela ampliada (Art. 5º, § 1º IN 65/2021 • Acórdão TCU 1.875/2021-P) — emite ressalva automática nos relatórios."
+      },
+      36: {
+        tag: "Ressalva Reforçada",
+        tagCls: "bg-orange-100 text-orange-900 border border-orange-300",
+        hintCls: "text-orange-900 bg-orange-50 border border-orange-300",
+        hintHtml: "<strong>25–36 meses:</strong> Série estendida p/ baixa liquidez (Art. 6º, §§ 4º-5º IN 65/2021) — requer análise de atualidade e defasagem IPCA."
+      },
+      48: {
+        tag: "Validação Crítica",
+        tagCls: "bg-rose-100 text-rose-900 border border-rose-300",
+        hintCls: "text-rose-900 bg-rose-50 border border-rose-300",
+        hintHtml: "<strong>37–48 meses:</strong> Caráter subsidiário excepcionalíssimo — exige demonstração de ausência em 12/24/36M, análise IPCA e ratificação do OD."
+      }
+    };
+
+    window.setResearchMonthsBack = async function (months) {
+      const m = [12, 24, 36, 48].includes(Number(months)) ? Number(months) : 12;
+      window.selectedResearchMonthsBack = m;
+      [12, 24, 36, 48].forEach(w => {
+        const b = document.getElementById(`btnWin${w}`);
+        if (!b) return;
+        b.className = w === m
+          ? "py-1.5 rounded-lg text-[11px] font-black bg-[#1e2d3d] text-[#c5a365] shadow-xs transition"
+          : "py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-white transition";
+      });
+      const meta = TEMPORAL_LEGAL_META[m] || TEMPORAL_LEGAL_META[12];
+      const tagEl = document.getElementById("temporalSpectrumTag");
+      const hintEl = document.getElementById("temporalLegalHint");
+      if (tagEl) {
+        tagEl.textContent = meta.tag;
+        tagEl.className = `text-[10px] font-black px-1.5 py-0.5 rounded ${meta.tagCls}`;
+      }
+      if (hintEl) {
+        hintEl.className = `text-[10px] leading-snug rounded-lg px-2 py-1 font-medium ${meta.hintCls}`;
+        hintEl.innerHTML = meta.hintHtml;
+      }
+
+      // Se houver itens na bandeja sem demanda na janela anterior, re-verifica automaticamente na nova faixa ampliada
+      if (m > 24 && Array.isArray(batchTrayItems) && batchTrayItems.length > 0) {
+        const toRecheck = batchTrayItems.filter(it => {
+          const k = `${(it.type || "MATERIAL").toUpperCase()}:${it.code}`;
+          const d = (window.catalogDemandMap || {})[k];
+          return !d || !d.has_demand;
+        });
+        if (toRecheck.length > 0) {
+          try {
+            const resp = await fetch("/api/v1/catalog/check-demand", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                items: toRecheck.map(it => ({ code: it.code, type: it.type || "MATERIAL" })),
+                months_back: m
+              })
+            });
+            if (resp.ok) {
+              const data = await resp.json();
+              Object.assign(window.catalogDemandMap, data.demand || {});
+              renderBatchTray();
+            }
+          } catch (_) {}
+        }
+      }
+      updateWorkflowStepper();
+    };
+
+    window.renderTemporalValidationCard = function (rep) {
+      const card = document.getElementById("temporalValidationCard");
+      if (!card || !rep) return;
+      const winM = Number(rep.search_window_months || (rep.is_extended_24m ? 24 : 12));
+      const tv = rep.temporal_legal_validation || {};
+      const specCode = tv.spectrum_code || (winM <= 12 ? "<=12M" : winM <= 24 ? "13-24M" : winM <= 36 ? "25-36M" : "37-48M");
+      const specLabel = tv.spectrum_label || (winM <= 12 ? "Janela Prioritária (≤ 12 meses)" : winM <= 24 ? "Janela Ampliada (13 a 24 meses)" : winM <= 36 ? "Série Histórica Estendida (25 a 36 meses)" : "Série Histórica Longa (37 a 48 meses)");
+      const basis = tv.legal_basis || "Art. 23, § 1º da Lei nº 14.133/2021; Art. 5º, I e § 1º da IN SEGES/ME nº 65/2021.";
+      const caveat = tv.caveat_text || rep.fallback_24m_note || "Pesquisa realizada dentro da janela prioritária de 12 meses da IN SEGES/ME nº 65/2021.";
+
+      const theme = winM <= 12
+        ? { box: "bg-emerald-50/70 border-emerald-200 text-emerald-950", badge: "bg-emerald-200 text-emerald-950" }
+        : (winM <= 24
+          ? { box: "bg-amber-50/80 border-amber-300 text-amber-950", badge: "bg-amber-200 text-amber-950" }
+          : (winM <= 36
+            ? { box: "bg-orange-50/85 border-orange-300 text-orange-950", badge: "bg-orange-200 text-orange-950" }
+            : { box: "bg-rose-50/85 border-rose-300 text-rose-950", badge: "bg-rose-200 text-rose-950" }));
+
+      card.className = `rounded-xl p-3.5 border space-y-1.5 transition ${theme.box}`;
+      const bEl = document.getElementById("temporalValBadge");
+      const tEl = document.getElementById("temporalValTitle");
+      const lEl = document.getElementById("temporalValBasis");
+      const cEl = document.getElementById("temporalValCaveat");
+      if (bEl) { bEl.className = `text-[10px] font-black px-2 py-0.5 rounded uppercase ${theme.badge}`; bEl.textContent = specCode; }
+      if (tEl) tEl.textContent = `Validade Jurídica — ${specLabel}`;
+      if (lEl) lEl.textContent = `Base Normativa: ${basis}`;
+      if (cEl) cEl.textContent = caveat;
+
+      const activeWin = winM <= 12 ? 12 : (winM <= 24 ? 24 : (winM <= 36 ? 36 : 48));
+      [12, 24, 36, 48].forEach(w => {
+        const btn = document.getElementById(`itemWinBtn${w}`);
+        if (!btn) return;
+        btn.className = w === activeWin
+          ? "px-2 py-0.5 rounded text-[10px] font-black bg-[#1e2d3d] text-[#c5a365]"
+          : "px-2 py-0.5 rounded text-[10px] font-bold text-slate-600 hover:bg-slate-200";
+      });
+      card.classList.remove("hidden");
+    };
+
+    window.recheckActiveItemWindow = async function (months) {
+      if (activeBatchItemIndex === undefined || activeBatchItemIndex === null || !batchResearchResults[activeBatchItemIndex]) return;
+      await retrySingleFailedBatchItem(activeBatchItemIndex, months);
+    };
+
     function batchSignature(items) {
-      return items.map(it => `${it.type}:${it.code}:${it.unit}:${it.qty}`).sort().join("|");
+      return `${window.selectedResearchMonthsBack || 12}|` + items.map(it => `${it.type}:${it.code}:${it.unit}:${it.qty}`).sort().join("|");
     }
 
     async function processBatchResearch() {
@@ -6574,16 +6741,17 @@
       }
       const selectedItems = marked;
       const skipped = [];
+      const chosenMonths = window.selectedResearchMonthsBack || 12;
 
       const btn = document.getElementById("btnProcessBatch");
       if (btn) btn.disabled = true;
       const est = Math.max(4, Math.ceil(selectedItems.length / 6) * 6);
       showCountdownProgress({
-        title: `Pesquisando ${selectedItems.length} item(ns) no Compras.gov.br`,
-        subtitle: "Coletando compras homologadas (12 meses), saneando outliers (IN 65/2021) e consultando Atas SRP vigentes.",
+        title: `Pesquisando ${selectedItems.length} item(ns) no Compras.gov.br (até ${chosenMonths} meses)`,
+        subtitle: `Coletando compras homologadas em blocos paralelos (até ${chosenMonths}M), saneando outliers (IN 65/2021) e consultando Atas SRP vigentes.`,
         icon: "🏛️",
         estimatedSeconds: est,
-        steps: ["Conectando à API oficial do Compras.gov.br...", "Coletando compras homologadas dos últimos 12 meses...", "Saneando outliers e calculando média/mediana...", "Consultando Atas de Registro de Preços vigentes..."]
+        steps: ["Conectando à API oficial do Compras.gov.br...", `Coletando compras homologadas (espectro até ${chosenMonths} meses)...`, "Saneando outliers e calculando média/mediana...", "Consultando Atas de Registro de Preços vigentes..."]
       });
 
       try {
@@ -6600,7 +6768,7 @@
                 unit: it.unit === "UN" ? "" : (it.unit || ""),
                 qty: it.qty || 1
               })),
-              months_back: 12
+              months_back: chosenMonths
             })
           });
           if (resp.ok || ![429, 502, 503, 504].includes(resp.status)) break;
@@ -6650,10 +6818,11 @@
       renderBatchResults();
     }
 
-    async function retrySingleFailedBatchItem(idx) {
+    async function retrySingleFailedBatchItem(idx, overrideMonths = null) {
       const r = batchResearchResults[idx];
       if (!r) return;
-      showAppNotification(`Reprocessando item ${r.code} no Compras.gov.br (12M/24M)...`, "info");
+      const targetMonths = overrideMonths || window.selectedResearchMonthsBack || 12;
+      showAppNotification(`Consultando item ${r.code} no Compras.gov.br (faixa de até ${targetMonths} meses)...`, "info");
       try {
         const resp = await fetch("/api/v1/prices/batch-research", {
           method: "POST",
@@ -6666,7 +6835,7 @@
               unit: r.unit === "UN" ? "" : (r.unit || ""),
               qty: r.qty || 1
             }],
-            months_back: 12
+            months_back: targetMonths
           })
         });
         const data = await resp.json();
@@ -6677,9 +6846,9 @@
           renderBatchResults();
           if (updated.has_data) {
             inspectBatchItem(idx, false);
-            showAppNotification(`Item ${r.code} recuperado com sucesso!`, "success");
+            showAppNotification(`Item ${r.code} atualizado na faixa de até ${updated.report?.search_window_months || targetMonths} meses!`, "success");
           } else {
-            showAppNotification(`Item ${r.code} permanece sem compras homologadas (12M/24M).`, "warn");
+            showAppNotification(`Item ${r.code} sem compras homologadas nos últimos ${targetMonths} meses.`, "warn");
           }
         }
       } catch (err) {
@@ -6856,7 +7025,12 @@
             `;
           }
 
-          const isExt24 = Boolean(res.is_extended_24m || rep.is_extended_24m || (rep.search_window_months && rep.search_window_months > 12));
+          const itemWinM = Number(rep.search_window_months || (res.is_extended_24m || rep.is_extended_24m ? 24 : 12));
+          const isExtWin = itemWinM > 12;
+          const specLabel = itemWinM <= 24 ? "⏳ 13-24M" : (itemWinM <= 36 ? "⚠️ 25-36M" : "🔴 37-48M");
+          const specBadgeCls = itemWinM <= 24
+            ? "bg-amber-100 text-amber-900 border border-amber-300"
+            : (itemWinM <= 36 ? "bg-orange-100 text-orange-900 border border-orange-300" : "bg-rose-100 text-rose-900 border border-rose-300");
           const cardClass = isActive
             ? "bg-[#27394d] text-white border-2 border-[#c5a365] shadow-md ring-2 ring-[#c5a365]/30"
             : "bg-white text-slate-800 border border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/80 shadow-2xs";
@@ -6868,7 +7042,7 @@
                   <span class="inline-block px-1.5 py-0.2 rounded text-[9.5px] font-black ${isActive ? 'bg-[#c5a365] text-[#1e2d3d]' : 'bg-slate-100 text-slate-800 border border-slate-200'}">
                     #${res.item_index || (idx + 1)} • ${itemType === 'SERVICO' ? 'CATSER' : 'CATMAT'} ${code}
                   </span>
-                  ${isExt24 ? '<span class="bg-amber-100 text-amber-900 border border-amber-300 font-black text-[8.5px] px-1.5 py-0.2 rounded" title="Fallback automático: pesquisa estendida para 13 a 24 meses (pasta separada no ZIP)">⏳ 13-24M</span>' : ''}
+                  ${isExtWin ? `<span class="${specBadgeCls} font-black text-[8.5px] px-1.5 py-0.2 rounded" title="Espectro temporal ampliado (${itemWinM} meses) com ressalva jurídica IN 65/2021">${specLabel}</span>` : ''}
                   ${isActive ? '<span class="bg-[#c5a365] text-[#1e2d3d] font-black text-[8.5px] px-1.5 py-0.2 rounded uppercase">Ativo</span>' : ''}
                 </div>
                 <span class="text-[11.5px] font-mono font-black shrink-0 ${isActive ? 'text-[#c5a365]' : 'text-emerald-700'}">
@@ -6915,6 +7089,9 @@
       if (detailSec) detailSec.classList.remove("hidden");
 
       renderPriceReport(res.report, activeQuantity, activeItemType);
+      if (typeof window.renderTemporalValidationCard === "function") {
+        window.renderTemporalValidationCard(res.report);
+      }
 
       if (scrollToDetail && window.innerWidth < 1024 && detailSec) {
         detailSec.scrollIntoView({ behavior: "smooth", block: "start" });

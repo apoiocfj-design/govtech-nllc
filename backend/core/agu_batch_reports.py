@@ -202,16 +202,41 @@ def resolve_item_category(item: Dict[str, Any]) -> Tuple[str, str]:
     return clean_slug, cat.upper()
 
 
+def get_item_temporal_window_months(item: Dict[str, Any]) -> int:
+    """Retorna a janela temporal efetiva (12, 24, 36 ou 48 meses) utilizada na pesquisa do item."""
+    rep = item.get("report") or {}
+    try:
+        m = int(rep.get("search_window_months") or item.get("search_window_months") or 12)
+        if m > 36:
+            return 48
+        if m > 24:
+            return 36
+        if m > 12:
+            return 24
+        return 12
+    except Exception:
+        return 24 if (rep.get("is_extended_24m") or item.get("is_extended_24m")) else 12
+
+
+def get_item_temporal_spectrum_label(item: Dict[str, Any]) -> str:
+    """Retorna o rótulo padronizado do espectro temporal: ≤12M, 13-24M, 25-36M ou 37-48M."""
+    m = get_item_temporal_window_months(item)
+    if m <= 12:
+        return "≤12M"
+    if m <= 24:
+        return "13-24M"
+    if m <= 36:
+        return "25-36M"
+    return "37-48M"
+
+
 def is_item_extended_24m(item: Dict[str, Any]) -> bool:
-    """Identifica se o item utilizou a janela excepcional de 13 a 24 meses."""
+    """Identifica se o item utilizou janela temporal ampliada (> 12 meses: 24M, 36M ou 48M)."""
     rep = item.get("report") or {}
     if rep.get("is_extended_24m") is True or item.get("is_extended_24m") is True:
         return True
-    try:
-        if int(rep.get("search_window_months") or item.get("search_window_months") or 12) > 12:
-            return True
-    except Exception:
-        pass
+    if get_item_temporal_window_months(item) > 12:
+        return True
     for q in (rep.get("valid_quotes") or []):
         if q.get("is_extended_24m"):
             return True
@@ -676,7 +701,7 @@ def build_agu_nota_tecnica_docx_bytes(
         rc[0].text = str(idx)
         rc[1].text = str(rep.get("catmat_catser_code") or it.get("code") or "—")
         rc[2].text = str(rep.get("item_description") or it.get("desc") or "Item")[:65]
-        rc[3].text = "13-24M" if is_item_extended_24m(it) else "≤12M"
+        rc[3].text = get_item_temporal_spectrum_label(it)
         rc[4].text = str(rep.get("target_supply_unit") or it.get("unit") or "UN")
         rc[5].text = f"{qty:g}"
         rc[6].text = _fmt_brl(u_est)
@@ -976,7 +1001,7 @@ def build_agu_nota_tecnica_pdf_bytes(
             Paragraph(str(idx), st_ctr),
             Paragraph(_safe_xml(rep.get("catmat_catser_code") or it.get("code") or "—"), st_ctr),
             Paragraph(_safe_xml(rep.get("item_description") or it.get("desc") or "Item", 68), st_cell),
-            Paragraph("13-24M" if is_item_extended_24m(it) else "≤12M", st_ctr),
+            Paragraph(get_item_temporal_spectrum_label(it), st_ctr),
             Paragraph(_safe_xml(rep.get("target_supply_unit") or it.get("unit") or "UN"), st_ctr),
             Paragraph(f"{qty:g}", st_ctr),
             Paragraph(_fmt_brl(u_est), st_rgt),
@@ -1063,7 +1088,14 @@ def build_consolidated_justificativa_docx_bytes(
             lbl_v = "1 cotação válida" if n_valid == 1 else f"{n_valid} cotações válidas"
             reasons.append(f"Apenas {lbl_v} (< 3 — Art. 6º, § 5º IN 65/2021)")
         if is_item_extended_24m(it):
-            reasons.append("Janela temporal ampliada (13 a 24 meses — ausência de contratações em 12M)")
+            spec_lbl = get_item_temporal_spectrum_label(it)
+            win_m = get_item_temporal_window_months(it)
+            if win_m <= 24:
+                reasons.append(f"Janela temporal ampliada ({spec_lbl} — Art. 5º, § 1º IN 65/2021; Acórdão TCU 1.875/2021-P)")
+            elif win_m <= 36:
+                reasons.append(f"Série histórica estendida ({spec_lbl} — Art. 5º, § 1º e Art. 6º, §§ 4º-5º IN 65/2021; requer validação de atualidade/IPCA)")
+            else:
+                reasons.append(f"Série histórica longa ({spec_lbl} — caráter subsidiário excepcionalíssimo; exige validação crítica contra defasagem inflacionária/tecnológica e ratificação do OD)")
         if reasons:
             flagged.append((idx, it, reasons))
 

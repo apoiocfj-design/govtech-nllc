@@ -237,8 +237,13 @@ class GovProcurementAPIClient:
     ) -> Tuple[str, List[RawQuoteInput]]:
         """
         Consome o Módulo Pesquisa de Preço do Compras.gov.br (OAS 3.1) com paginação automática.
-        Retorna: (descrição_oficial_do_item, lista_de_RawQuoteInput).
+        Para janelas > 12 meses (até 48 meses), divide a consulta em blocos paralelos de 12 meses
+        com cache em memória por bloco (TTL 30 min), garantindo alta velocidade e troca instantânea
+        entre faixas (12M / 24M / 36M / 48M) sem sobrecarregar a API governamental.
         """
+        import concurrent.futures
+
+        months_clamped = max(1, min(int(months_back or 12), 48))
         is_material = item_type.upper() == "MATERIAL"
         endpoint = (
             "/modulo-pesquisa-preco/1_consultarMaterial"
@@ -246,45 +251,87 @@ class GovProcurementAPIClient:
             else "/modulo-pesquisa-preco/3_consultarServico"
         )
         url = f"{self.COMPRAS_GOV_BASE_URL}{endpoint}"
+        today = date.today()
 
-        end_date = date.today()
-        start_date = end_date - timedelta(days=30 * months_back)
+        if not hasattr(self, "_block_records_cache"):
+            self._block_records_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
 
-        base_params: Dict[str, Any] = {
-            "tamanhoPagina": min(max(page_size, 10), 500),
-            "dataCompraInicio": start_date.isoformat(),
-            "dataCompraFim": end_date.isoformat(),
-        }
-        if is_material:
-            base_params["tipo"] = "codigoItemCatalogo"
-            base_params["codigo"] = str(catalog_code)
-        else:
-            base_params["codigoItemCatalogo"] = int(catalog_code)
-        if uf:
-            base_params["estado"] = uf.strip().upper()
-        if uasg:
-            base_params["codigoUasg"] = str(uasg).strip()
+        # Monta blocos de 12 em 12 meses (ex.: 0-12M, 13-24M, 25-36M, 37-48M)
+        num_blocks = max(1, (months_clamped + 11) // 12)
+        blocks: List[Tuple[int, date, date]] = []
+        for b_idx in range(num_blocks):
+            b_end = today - timedelta(days=365 * b_idx)
+            if b_idx == num_blocks - 1:
+                b_start = today - timedelta(days=30 * months_clamped)
+            else:
+                b_start = today - timedelta(days=365 * (b_idx + 1))
+            if b_start < b_end:
+                blocks.append((b_idx, b_start, b_end))
+
+        def _fetch_block(block_info: Tuple[int, date, date]) -> List[Dict[str, Any]]:
+            b_idx, b_start, b_end = block_info
+            ckey = f"{item_type.upper()}:{catalog_code}:b{b_idx}:{b_start.isoformat()}:{b_end.isoformat()}:{uf or ''}:{uasg or ''}"
+            cached = self._block_records_cache.get(ckey)
+            if cached and (time.time() - cached[0]) < 1800:
+                return list(cached[1])
+
+            base_params: Dict[str, Any] = {
+                "tamanhoPagina": min(max(page_size, 10), 500),
+                "dataCompraInicio": b_start.isoformat(),
+                "dataCompraFim": b_end.isoformat(),
+            }
+            if is_material:
+                base_params["tipo"] = "codigoItemCatalogo"
+                base_params["codigo"] = str(catalog_code)
+            else:
+                base_params["codigoItemCatalogo"] = int(catalog_code)
+            if uf:
+                base_params["estado"] = uf.strip().upper()
+            if uasg:
+                base_params["codigoUasg"] = str(uasg).strip()
+
+            block_pages = max_pages if b_idx == 0 else min(max_pages, 2)
+            block_cap = 120 if b_idx == 0 else 80
+            recs: List[Dict[str, Any]] = []
+            current_page = 1
+            try:
+                while current_page <= block_pages:
+                    params = {**base_params, "pagina": current_page}
+                    payload = self._get_with_retry(url, params)
+                    page_items = payload.get("resultado") or []
+                    recs.extend(page_items)
+                    total_pages = int(payload.get("totalPaginas") or 0)
+                    logger.info(
+                        f"[Compras.gov.br OAS 3.1] CATMAT/CATSER {catalog_code} [Bloco {b_idx+1}/{num_blocks}] "
+                        f"- Página {current_page}/{total_pages} ({len(page_items)} itens)"
+                    )
+                    if len(recs) >= block_cap or current_page >= total_pages or not page_items:
+                        break
+                    current_page += 1
+            except Exception as exc:
+                logger.warning(f"Exceção ao consultar Compras.gov.br bloco {b_idx+1} para {catalog_code}: {exc}")
+
+            self._block_records_cache[ckey] = (time.time(), list(recs))
+            return recs
 
         raw_records: List[Dict[str, Any]] = []
-        current_page = 1
+        if len(blocks) == 1:
+            raw_records = _fetch_block(blocks[0])
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(blocks))) as ex:
+                for chunk in ex.map(_fetch_block, blocks):
+                    raw_records.extend(chunk)
 
-        try:
-            while current_page <= max_pages:
-                params = {**base_params, "pagina": current_page}
-                payload = self._get_with_retry(url, params)
-                page_items = payload.get("resultado") or []
-                raw_records.extend(page_items)
-
-                total_pages = int(payload.get("totalPaginas") or 0)
-                logger.info(
-                    f"[Compras.gov.br OAS 3.1] CATMAT/CATSER {catalog_code} - Página {current_page}/{total_pages} "
-                    f"({len(page_items)} itens recebidos)"
-                )
-                if len(raw_records) >= 120 or current_page >= total_pages or not page_items:
-                    break
-                current_page += 1
-        except Exception as exc:
-            logger.warning(f"Exceção ao consultar Compras.gov.br para {catalog_code} ({url}): {exc}")
+        # Deduplica por idItemCompra / idCompra caso haja sobreposição nas fronteiras de datas
+        seen_ids = set()
+        deduped_records: List[Dict[str, Any]] = []
+        for rec in raw_records:
+            rk = str(rec.get("idItemCompra") or rec.get("idCompraItem") or "") + "|" + str(rec.get("precoUnitario") or "") + "|" + str(rec.get("dataCompra") or "")
+            if rk in seen_ids:
+                continue
+            seen_ids.add(rk)
+            deduped_records.append(rec)
+        raw_records = deduped_records
 
         item_description = (
             str(raw_records[0].get("descricaoItem") or f"Item Catálogo {catalog_code}").strip()
@@ -506,6 +553,77 @@ class GovProcurementAPIClient:
 # ==============================================================================
 # CONTROLLER DE SERVIÇO (INTEGRA API GOV + MOTOR ESTATÍSTICO IN 65/2021)
 # ==============================================================================
+def build_temporal_legal_validation(window_months: int, was_auto_fallback: bool = False) -> Dict[str, Any]:
+    """
+    Constrói o enquadramento jurídico e a fundamentação normativa reforçada para cada espectro temporal
+    (12M, 24M, 36M ou 48M), em estrita observância à Lei nº 14.133/2021, IN SEGES/ME nº 65/2021 e TCU.
+    """
+    m = max(1, min(int(window_months or 12), 48))
+    if m <= 12:
+        return {
+            "window_months": 12,
+            "spectrum_code": "<=12M",
+            "spectrum_label": "Janela Prioritária (≤ 12 meses)",
+            "severity": "CONFORME",
+            "legal_basis": "Art. 23, § 1º, I da Lei nº 14.133/2021; Art. 5º, I da IN SEGES/ME nº 65/2021.",
+            "caveat_text": (
+                "CONFORMIDADE TEMPORAL PLENA (≤ 12 MESES): Pesquisa realizada integralmente na janela prioritária "
+                "de 1 (um) ano prevista no art. 5º, inciso I, da IN SEGES/ME nº 65/2021 e no art. 23, § 1º, da "
+                "Lei nº 14.133/2021, dispensando justificativa excepcional de horizonte temporal."
+            ),
+        }
+    if m <= 24:
+        origem = "ampliação automática por ausência de compras em 12 meses" if was_auto_fallback else "opção motivada do agente de contratação"
+        return {
+            "window_months": 24,
+            "spectrum_code": "13-24M",
+            "spectrum_label": "Janela Ampliada (13 a 24 meses)",
+            "severity": "RESSALVA_MODERADA",
+            "legal_basis": "Art. 23, § 1º da Lei nº 14.133/2021; Art. 5º, § 1º e Art. 6º, § 5º da IN SEGES/ME nº 65/2021; Caderno de Logística SEGES/MGI; Acórdão TCU nº 1.875/2021-Plenário.",
+            "caveat_text": (
+                f"JANELA EXCEPCIONAL (13 a 24 MESES): Série histórica ampliada até 24 meses ({origem}), "
+                f"diante da baixa liquidez ou ausência de contratações homologadas na janela ordinária de 12 meses "
+                f"(Art. 5º, I e § 1º da IN SEGES/ME nº 65/2021). Recomenda-se constar justificativa expressa nos autos "
+                f"e, havendo variação inflacionária relevante no setor, avaliar atualização monetária pelo IPCA/IBGE "
+                f"até a data-base do orçamento estimado."
+            ),
+        }
+    if m <= 36:
+        return {
+            "window_months": 36,
+            "spectrum_code": "25-36M",
+            "spectrum_label": "Série Histórica Estendida (25 a 36 meses)",
+            "severity": "RESSALVA_REFORCADA",
+            "legal_basis": "Art. 23, § 1º da Lei nº 14.133/2021; Art. 5º, § 1º e Art. 6º, §§ 4º e 5º da IN SEGES/ME nº 65/2021; Princípio da Continuidade Administrativa; Acórdão TCU nº 2.170/2007-Plenário.",
+            "caveat_text": (
+                "RESSALVA REFORÇADA — SÉRIE HISTÓRICA ESTENDIDA (25 a 36 MESES): Pesquisa estendida para o espectro "
+                "de 25 a 36 meses em caráter excepcional, aplicável a bens ou serviços especializados de baixa "
+                "rotatividade no mercado público federal. Nos termos do art. 23, § 1º, da Lei nº 14.133/2021 e do "
+                "art. 5º, § 1º, c/c art. 6º, §§ 4º e 5º, da IN SEGES/ME nº 65/2021, a validade jurídica desta "
+                "estimativa requer: (i) justificativa circunstanciada da insuficiência de amostras em 12/24 meses; "
+                "(ii) análise crítica expressa pelo agente de contratação quanto à atualidade tecnológica e eventual "
+                "defasagem inflacionária (IPCA/IBGE); e (iii) aprovação da Autoridade Competente."
+            ),
+        }
+    return {
+        "window_months": 48,
+        "spectrum_code": "37-48M",
+        "spectrum_label": "Série Histórica Longa (37 a 48 meses)",
+        "severity": "VALIDACAO_CRITICA",
+        "legal_basis": "Art. 23, § 1º da Lei nº 14.133/2021; Art. 5º, §§ 1º e 2º e Art. 6º, §§ 4º e 5º da IN SEGES/ME nº 65/2021; Jurisprudência TCU sobre Mercados Restritos.",
+        "caveat_text": (
+            "VALIDAÇÃO CRÍTICA OBRIGATÓRIA — SÉRIE HISTÓRICA LONGA (37 a 48 MESES): Horizonte temporal de caráter "
+            "estritamente subsidiário e excepcionalíssimo, destinado a itens raros ou de contratação esporádica sem "
+            "referência recente no PNCP/Compras.gov.br. Para plena blindagem jurídica perante o TCU/CGU (Art. 23, "
+            "§ 1º, da Lei nº 14.133/2021 e Art. 5º, § 1º, da IN SEGES/ME nº 65/2021), exige-se: (i) demonstração "
+            "documental da inexistência de contratações válidas nas janelas de 12, 24 e 36 meses; (ii) avaliação "
+            "crítica obrigatória de defasagem inflacionária (recomenda-se atualização pelo IPCA/IBGE ou cotejo "
+            "complementar com pesquisa direta a fornecedores — Art. 5º, IV); e (iii) despacho motivado com "
+            "ratificação expressa do Ordenador de Despesas."
+        ),
+    }
+
+
 class PriceResearchController:
     """
     Controller de Orquestração que será exposto pelo FastAPI na rota:
@@ -520,15 +638,23 @@ class PriceResearchController:
     def check_single_demand(self, catalog_code: int, item_type: str = "MATERIAL", months_back: int = 12) -> Dict[str, Any]:
         """
         Verifica rapidamente na API Compras.gov.br se o CATMAT/CATSER teve compras nos últimos 12 meses.
-        Caso não haja compras em 12 meses, amplia automaticamente a verificação até 24 meses
-        (sinalizando used_24m_window=True para exibição da ressalva da IN SEGES/ME nº 65/2021).
+        Caso não haja compras em 12 meses, amplia progressivamente de 12 em 12 meses até o teto
+        solicitado (mínimo 24M, máximo 48M), parando no primeiro espectro com convergência.
         """
         import statistics
         from collections import Counter
 
         orig_itype = (item_type or "MATERIAL").strip().upper()
         itype = orig_itype
-        cache_key = f"{orig_itype}:{catalog_code}"
+        max_win = max(24, min(int(months_back or 12), 48))
+        if max_win > 36:
+            max_win = 48
+        elif max_win > 24:
+            max_win = 36
+        else:
+            max_win = 24
+
+        cache_key = f"{orig_itype}:{catalog_code}:max{max_win}"
         if cache_key in self._demand_cache:
             return self._demand_cache[cache_key]
 
@@ -566,35 +692,29 @@ class PriceResearchController:
                 pass
             return [], 0, []
 
-        used_24m_window = False
-        window_months = int(months_back or 12)
+        used_extended = False
+        window_months = 12
+        rows, total_reg, pos_prices = [], 0, []
 
         try:
             alt_type = "SERVICO" if itype == "MATERIAL" else "MATERIAL"
+            steps = [w for w in (12, 24, 36, 48) if w <= max_win]
 
-            # 1) Janela prioritária (12 meses)
-            rows, total_reg, pos_prices = _probe(itype, window_months)
-            if total_reg == 0 or len(pos_prices) == 0:
-                alt_rows, alt_total, alt_prices = _probe(alt_type, window_months)
-                if alt_total > 0 and len(alt_prices) > 0:
-                    itype = alt_type
-                    rows, total_reg, pos_prices = alt_rows, alt_total, alt_prices
-
-            # 2) Ampliação automática até 24 meses (com ressalva IN SEGES/ME nº 65/2021)
-            if (total_reg == 0 or len(pos_prices) == 0) and window_months < 24:
-                rows24, total24, prices24 = _probe(orig_itype, 24)
-                if total24 > 0 and len(prices24) > 0:
+            for step_w in steps:
+                rw, tot, pp = _probe(orig_itype, step_w)
+                if tot > 0 and len(pp) > 0:
                     itype = orig_itype
-                    rows, total_reg, pos_prices = rows24, total24, prices24
-                    used_24m_window = True
-                    window_months = 24
-                else:
-                    alt_rows24, alt_total24, alt_prices24 = _probe(alt_type, 24)
-                    if alt_total24 > 0 and len(alt_prices24) > 0:
-                        itype = alt_type
-                        rows, total_reg, pos_prices = alt_rows24, alt_total24, alt_prices24
-                        used_24m_window = True
-                        window_months = 24
+                    rows, total_reg, pos_prices = rw, tot, pp
+                    window_months = step_w
+                    used_extended = step_w > 12
+                    break
+                alt_rw, alt_tot, alt_pp = _probe(alt_type, step_w)
+                if alt_tot > 0 and len(alt_pp) > 0:
+                    itype = alt_type
+                    rows, total_reg, pos_prices = alt_rw, alt_tot, alt_pp
+                    window_months = step_w
+                    used_extended = step_w > 12
+                    break
 
             is_material = (itype == "MATERIAL")
             units = [
@@ -605,26 +725,30 @@ class PriceResearchController:
             pred_unit = Counter(units).most_common(1)[0][0] if units else ("SV" if not is_material else "UN")
             med_price = round(statistics.median(pos_prices), 2) if pos_prices else None
             has_dem = total_reg > 0 and len(pos_prices) > 0
+            eff_w = window_months if has_dem else max_win
+            spec = build_temporal_legal_validation(eff_w, was_auto_fallback=used_extended)
             res_obj = {
-                "key": cache_key,
+                "key": f"{orig_itype}:{catalog_code}",
                 "code": int(catalog_code),
                 "item_type": itype,
                 "has_demand": has_dem,
                 "total_quotes_12m": total_reg if pos_prices else 0,
-                "used_24m_window": used_24m_window,
-                "window_months": window_months if has_dem else 24,
+                "used_24m_window": used_extended,
+                "window_months": eff_w,
+                "temporal_spectrum": spec["spectrum_code"],
                 "predominant_unit": pred_unit,
                 "sample_median": med_price,
             }
         except Exception:
             res_obj = {
-                "key": cache_key,
+                "key": f"{orig_itype}:{catalog_code}",
                 "code": int(catalog_code),
                 "item_type": itype,
                 "has_demand": False,
                 "total_quotes_12m": 0,
                 "used_24m_window": False,
-                "window_months": 24,
+                "window_months": max_win,
+                "temporal_spectrum": f"<={max_win}M",
                 "predominant_unit": "UN",
                 "sample_median": None,
             }
@@ -753,8 +877,9 @@ class PriceResearchController:
         uasg: Optional[str] = None,
         allow_24m_fallback: bool = True,
     ) -> Dict[str, Any]:
-        effective_months = int(months_back or 12)
-        used_24m_fallback = effective_months > 12
+        effective_months = max(1, min(int(months_back or 12), 48))
+        used_extended = effective_months > 12
+        was_auto_fallback = False
 
         description, raw_quotes, item_type = self._fetch_quotes_for_window(
             catalog_code=catalog_code,
@@ -780,14 +905,15 @@ class PriceResearchController:
                 raw_quotes = quotes_24
                 item_type = type_24
                 effective_months = 24
-                used_24m_fallback = True
+                used_extended = True
+                was_auto_fallback = True
 
         if not raw_quotes:
             return {
                 "status": "NO_DATA",
                 "catmat_catser_code": catalog_code,
                 "search_window_months": effective_months,
-                "message": "Sem compras homologadas nos últimos 12 e 24 meses — pesquisa sem convergência.",
+                "message": f"Sem compras homologadas nos últimos {effective_months} meses — pesquisa sem convergência.",
             }
 
         try:
@@ -805,17 +931,15 @@ class PriceResearchController:
                 "message": str(exc),
             }
 
+        temporal_val = build_temporal_legal_validation(effective_months, was_auto_fallback=was_auto_fallback)
         report.search_window_months = effective_months
-        report.is_extended_24m = used_24m_fallback
-        if used_24m_fallback:
-            report.fallback_24m_note = (
-                "JANELA EXCEPCIONAL (13 a 24 MESES): Não foram localizadas contratações homologadas nos últimos 12 meses "
-                "(Art. 5º, I e II da IN SEGES/ME nº 65/2021). Aplicou-se pesquisa ampliada até 24 meses conforme diretrizes "
-                "do Caderno de Logística de Pesquisa de Preços (SEGES/MGI), recomendando-se justificativa nos autos e "
-                "eventual atualização monetária (IPCA/IBGE) até a data do orçamento estimado."
-            )
+        report.is_extended_24m = used_extended
+        report.temporal_spectrum = temporal_val["spectrum_code"]
+        report.temporal_legal_validation = temporal_val
+        if used_extended:
+            report.fallback_24m_note = temporal_val["caveat_text"]
             report.legal_methodology_justification = (
-                f"{report.legal_methodology_justification} {report.fallback_24m_note}"
+                f"{report.legal_methodology_justification} {temporal_val['caveat_text']}"
             )
 
         # Consulta Atas de Registro de Preços (SRP) vigentes (Art. 86 da Lei 14.133/2021)

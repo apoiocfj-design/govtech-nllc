@@ -20,7 +20,7 @@ try:
         catalog_code: int,
         supply_unit: str = Query("UN", description="Unidade de fornecimento alvo (ex: UN, CX, PCT)"),
         item_type: str = Query("MATERIAL", pattern="^(MATERIAL|SERVICO)$"),
-        months_back: int = Query(12, ge=1, le=24, description="Janela temporal em meses (Art. 5º, I da IN 65/2021)"),
+        months_back: int = Query(12, ge=1, le=48, description="Janela temporal em meses: 12, 24, 36 ou 48 (Art. 5º, I e § 1º da IN 65/2021)"),
         uf: Optional[str] = Query(None, min_length=2, max_length=2, description="Filtro opcional de UF"),
         uasg: Optional[str] = Query(None, description="Filtro opcional de UASG compradora"),
     ):
