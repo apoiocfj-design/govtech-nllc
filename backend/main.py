@@ -79,6 +79,7 @@ from irp_client import search_irps, get_irp_detail
 from sanctions_checker import check_supplier_sanctions
 from audit_trail import audit_trail_manager
 from pncp_integration import build_pncp_procurement_payload, validate_pncp_payload
+from gov_pdf_importer import parse_gov_price_research_pdf
 
 price_controller = PriceResearchController()
 rag_auditor = RAGLegalAuditor(similarity_threshold=0.45)
@@ -1361,6 +1362,54 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 })
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
+            return
+
+        # 0.011B Importar Pesquisa de Preços Oficial do Compras.gov.br (.PDF Relatório Detalhado) sem consultar APIs externas
+        if parsed.path == "/api/v1/prices/import-gov-pdf":
+            try:
+                data = json.loads(raw_body or "{}")
+                b64_content = str(data.get("file_base64") or "").strip()
+                if not b64_content:
+                    self._send_json(400, {"error": "Envie o arquivo PDF do Relatório Detalhado do Compras.gov.br."})
+                    return
+                if "," in b64_content and b64_content.lower().startswith("data:"):
+                    b64_content = b64_content.split(",", 1)[1]
+                pdf_bytes = base64.b64decode(b64_content)
+                apply_sanitization = bool(data.get("apply_sanitization", True))
+                filename = str(data.get("filename") or "pesquisa_compras_gov.pdf").strip()
+
+                result = parse_gov_price_research_pdf(
+                    pdf_bytes=pdf_bytes,
+                    apply_sanitization=apply_sanitization,
+                )
+                result["filename"] = filename
+
+                try:
+                    meta = result.get("metadata") or {}
+                    audit_trail_manager.record_event(
+                        user=str(data.get("user") or "OPERADOR DO SISTEMA"),
+                        action="IMPORTACAO_PESQUISA_GOV_PDF",
+                        target_item=f"Pesquisa {meta.get('numero_pesquisa') or filename} ({result.get('total_items', 0)} itens)",
+                        details={
+                            "filename": filename,
+                            "numero_pesquisa": meta.get("numero_pesquisa"),
+                            "uasg": meta.get("uasg"),
+                            "apply_sanitization": apply_sanitization,
+                            "total_items": result.get("total_items", 0),
+                            "total_quotes_extracted": meta.get("total_quotes_extracted", 0),
+                            "total_lote": result.get("total_lote", 0.0),
+                        },
+                        legal_basis="Art. 5º, I e Art. 6º da IN SEGES/ME nº 65/2021 (Relatório Oficial Compras.gov.br)",
+                        ip_address=self.client_address[0] if self.client_address else "127.0.0.1",
+                    )
+                except Exception:
+                    pass
+
+                self._send_json(200, result)
+            except ValueError as val_exc:
+                self._send_json(400, {"status": "ERROR", "error": str(val_exc)})
+            except Exception as exc:
+                self._send_json(500, {"status": "ERROR", "error": f"Falha ao processar o PDF do Compras.gov.br: {exc}"})
             return
 
         # 0.012 Captura da página oficial do PNCP em PDF (POST com {chave, url})
