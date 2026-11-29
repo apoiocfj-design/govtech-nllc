@@ -1497,6 +1497,16 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 ordenador = str(data.get("ordenador", "ORDENADOR DE DESPESAS"))
                 elaborador = str(data.get("elaborador", "ENCARREGADO DO SETOR DE OBTENÇÃO"))
                 mode = str(data.get("mode", "auto")).strip().lower()
+                src_pdf_b64 = str(data.get("source_gov_pdf_base64") or "").strip()
+                src_pdf_name = str(data.get("source_gov_pdf_filename") or "").strip() or None
+                src_pdf_bytes = None
+                if src_pdf_b64:
+                    try:
+                        if "," in src_pdf_b64 and src_pdf_b64.lower().startswith("data:"):
+                            src_pdf_b64 = src_pdf_b64.split(",", 1)[1]
+                        src_pdf_bytes = base64.b64decode(src_pdf_b64)
+                    except Exception:
+                        src_pdf_bytes = None
 
                 items_results = []
                 for idx, it in enumerate(items_in, start=1):
@@ -1529,6 +1539,8 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         extract_gov_docs=False,
                         mode=mode,
                         progress_callback=progress_cb,
+                        source_gov_pdf_bytes=src_pdf_bytes,
+                        source_gov_pdf_filename=src_pdf_name,
                     )
 
                 job_status = batch_job_manager.submit_file_job(
@@ -1589,12 +1601,25 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     self._send_json(404, {"error": "Nenhum item do lote possui cotações válidas para exportação."})
                     return
 
+                src_pdf_b64 = str(data.get("source_gov_pdf_base64") or "").strip()
+                src_pdf_name = str(data.get("source_gov_pdf_filename") or "").strip() or None
+                src_pdf_bytes = None
+                if src_pdf_b64:
+                    try:
+                        if "," in src_pdf_b64 and src_pdf_b64.lower().startswith("data:"):
+                            src_pdf_b64 = src_pdf_b64.split(",", 1)[1]
+                        src_pdf_bytes = base64.b64decode(src_pdf_b64)
+                    except Exception:
+                        src_pdf_bytes = None
+
                 zip_bytes = build_batch_zip_bytes(
                     items_results,
                     om_name=om_name,
                     ordenador_nome=ordenador,
                     elaborador_nome=elaborador,
                     extract_gov_docs=False,
+                    source_gov_pdf_bytes=src_pdf_bytes,
+                    source_gov_pdf_filename=src_pdf_name,
                 )
                 self._send_binary(zip_bytes, "application/zip", f"Processo_Completo_IN65_{len(items_results)}_itens.zip")
             except Exception as exc:

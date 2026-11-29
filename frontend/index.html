@@ -6601,24 +6601,35 @@
       });
 
       try {
+        const hasImportedGovPdf = Boolean(
+          window._importedGovPdfSource &&
+          window._importedGovPdfSource.base64 &&
+          slimItems.some((it) => it.report && it.report.source_origin === "IMPORTACAO_PDF_COMPRAS_GOV")
+        );
+        const zipPayload = {
+          items: slimItems,
+          om_name: getGlobalOrgName(),
+          elaborador: p.elab,
+          ordenador: p.orden,
+          mode: mode,
+          ...(hasImportedGovPdf ? {
+            source_gov_pdf_base64: window._importedGovPdfSource.base64,
+            source_gov_pdf_filename: window._importedGovPdfSource.filename,
+          } : {})
+        };
+
         // 1. Dispara Job Assíncrono (retorna 202 em < 100ms)
         const startResp = await fetch("/api/v1/jobs/batch-zip", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items: slimItems,
-            om_name: getGlobalOrgName(),
-            elaborador: p.elab,
-            ordenador: p.orden,
-            mode: mode
-          })
+          body: JSON.stringify(zipPayload)
         });
 
         if (startResp.status === 404 || startResp.status >= 500) {
           hideCountdownProgress(true);
           await downloadFromPost(
             "/api/v1/prices/export-batch-zip",
-            { items: slimItems, om_name: getGlobalOrgName(), elaborador: p.elab, ordenador: p.orden },
+            zipPayload,
             fallbackName,
             `Gerando Processo Completo (${validItems.length} itens)`,
             Math.min(20, Math.max(3, Math.ceil(validItems.length * 0.25)))
@@ -7093,6 +7104,7 @@
         }
 
         batchResearchResults = data.results || [];
+        window._importedGovPdfSource = null;
         window.lastResearchSignature = batchSignature(marked);
         activeBatchItemIndex = Math.max(0, batchResearchResults.findIndex(r => r.has_data && r.report && r.report.sanitized_metrics));
         renderBatchResults(data);
@@ -7915,6 +7927,7 @@
           selected: true,
         }));
         batchResearchResults = results;
+        window._importedGovPdfSource = { filename: file.name, base64: base64Data };
         window.lastResearchSignature = batchSignature(batchTrayItems);
         activeBatchItemIndex = Math.max(0, batchResearchResults.findIndex((r) => r.has_data && r.report && r.report.sanitized_metrics));
 

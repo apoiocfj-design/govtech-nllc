@@ -157,45 +157,90 @@ def _normalize_window_months(raw_months: int) -> int:
     return 48
 
 
-def _extract_hyperlinks_by_compra_key(pdf: pdfplumber.PDF) -> Dict[str, str]:
+def _extract_hyperlinks_by_compra_key(pdf: pdfplumber.PDF) -> Dict[str, Dict[str, str]]:
     """
-    Associa cada chave de compra (17 dígitos) à URL real do PNCP/Comprasnet
-    extraída das anotações de hiperlink da mesma página no PDF oficial.
+    Associa cada chave de compra (17 dígitos) a TODOS os links oficiais extraídos
+    das anotações do PDF: PNCP (`pncp_uri`), Comprasnet (`comprasnet_uri`),
+    Edital (`edital_uri`) e Ata SRP (`ata_uri`), inclusive quando a cotação quebra
+    entre páginas consecutivas.
     """
-    key_to_url: Dict[str, str] = {}
+    key_to_links: Dict[str, Dict[str, str]] = {}
+    last_seen_key: Optional[str] = None
+
+    def _register(chave: str, uri: str) -> None:
+        if not chave or not uri:
+            return
+        bucket = key_to_links.setdefault(chave, {})
+        if "pncp.gov.br/app/editais/" in uri:
+            bucket["pncp_uri"] = uri
+        elif "contratos.sistema.gov.br/transparencia/arp-item" in uri:
+            bucket["ata_uri"] = uri
+        elif "ConsultaLicitacoes/Download" in uri or "edital" in uri.lower():
+            bucket["edital_uri"] = uri
+        elif "comprasnet-web" in uri or "serpro.gov.br" in uri:
+            bucket["comprasnet_uri"] = uri
+        elif "pncp_uri" not in bucket:
+            bucket["pncp_uri"] = uri
+
     for page in pdf.pages:
-        links = page.hyperlinks or []
-        if not links:
-            continue
         words = page.extract_words(use_text_flow=False) or []
         key_positions: List[Tuple[float, str]] = []
         for w in words:
             txt = (w.get("text") or "").strip()
             if re.fullmatch(r"\d{17}", txt):
                 key_positions.append((float(w.get("top", 0.0)), txt))
-        if not key_positions:
-            continue
         key_positions.sort(key=lambda item: item[0])
 
+        links = page.hyperlinks or []
         for lk in links:
             uri = str(lk.get("uri") or "").strip()
             if not uri or not uri.startswith("http"):
                 continue
+
+            # 1. Se a própria URL já traz a chave de 17 dígitos (comprasnet-web?compra=...)
+            m_direct = re.search(r"compra=(\d{17})", uri)
+            if m_direct:
+                _register(m_direct.group(1), uri)
+                continue
+
+            # 2. Se a URL traz UASG + modalidade + número (Download.asp ou arp-item)
+            m_dl = re.search(r"coduasg=(\d{6})&numprp=(\d{5,9})&modprp=(\d{1,2})", uri, re.I)
+            if m_dl:
+                uasg6, numprp, modp = m_dl.group(1), m_dl.group(2), m_dl.group(3).zfill(2)
+                if len(numprp) == 9:
+                    _register(f"{uasg6}{modp}{numprp}", uri)
+                    continue
+            m_arp = re.search(r"arp-item/(\d{6})/(\d{1,2})/(\d{5,9})/", uri, re.I)
+            if m_arp:
+                uasg6, modp, numprp = m_arp.group(1), m_arp.group(2).zfill(2), m_arp.group(3)
+                if len(numprp) == 9:
+                    _register(f"{uasg6}{modp}{numprp}", uri)
+                    continue
+
+            # 3. Associação espacial por coordenada vertical (incluindo quebra de página)
             lk_top = float(lk.get("top", 0.0))
-            # Associa ao Id da Compra mais próximo acima deste link na página
             matched_key: Optional[str] = None
-            for idx_k, (k_top, k_val) in enumerate(key_positions):
-                next_top = key_positions[idx_k + 1][0] if idx_k + 1 < len(key_positions) else 999999.0
-                if k_top - 15.0 <= lk_top < next_top - 5.0:
-                    matched_key = k_val
-                    break
-            if not matched_key:
-                # Fallback: chave mais próxima verticalmente
-                matched_key = min(key_positions, key=lambda kp: abs(kp[0] - lk_top))[1]
-            # Prioriza URL do PNCP (editais) sobre URLs secundárias
-            if matched_key not in key_to_url or "pncp.gov.br/app/editais/" in uri:
-                key_to_url[matched_key] = uri
-    return key_to_url
+            if key_positions:
+                if lk_top < key_positions[0][0] - 15.0 and last_seen_key:
+                    matched_key = last_seen_key
+                else:
+                    for idx_k, (k_top, k_val) in enumerate(key_positions):
+                        next_top = key_positions[idx_k + 1][0] if idx_k + 1 < len(key_positions) else 999999.0
+                        if k_top - 15.0 <= lk_top < next_top - 5.0:
+                            matched_key = k_val
+                            break
+                    if not matched_key:
+                        matched_key = min(key_positions, key=lambda kp: abs(kp[0] - lk_top))[1]
+            elif last_seen_key:
+                matched_key = last_seen_key
+
+            if matched_key:
+                _register(matched_key, uri)
+
+        if key_positions:
+            last_seen_key = key_positions[-1][1]
+
+    return key_to_links
 
 
 def _clean_page_text(text: str) -> str:
@@ -334,7 +379,7 @@ def _parse_item_header(item_header_text: str, item_num: int) -> Dict[str, Any]:
 def _parse_single_quote_block(
     block_text: str,
     item_meta: Dict[str, Any],
-    key_to_url: Dict[str, str],
+    key_to_url: Dict[str, Dict[str, str]],
     fallback_idx: int,
 ) -> Optional[Tuple[RawQuoteInput, bool]]:
     """
@@ -498,9 +543,24 @@ def _parse_single_quote_block(
     # 7. Número/Ano da compra derivado da chave de 17 dígitos (UASG 6 + Mod 2 + Num 5 + Ano 4)
     purchase_num_year = f"{purchase_key[-9:-4]}/{purchase_key[-4:]}" if len(purchase_key) == 17 else f"PDF-{fallback_idx:03d}"
 
-    # 8. Links reais de auditoria (hiperlink PNCP do PDF + fallback Comprasnet)
-    comprasnet_uri = GovProcurementAPIClient.build_comprasnet_direct_uri(purchase_key) if purchase_key else ""
-    pncp_uri = key_to_url.get(purchase_key, "") or comprasnet_uri or "https://www.gov.br/compras"
+    # 8. Links reais de auditoria (PNCP + Comprasnet + Edital + Ata extraídos do PDF)
+    links_bundle = key_to_url.get(purchase_key, {}) if purchase_key else {}
+    comprasnet_uri = (
+        links_bundle.get("comprasnet_uri")
+        or (GovProcurementAPIClient.build_comprasnet_direct_uri(purchase_key) if purchase_key else "")
+    )
+    pncp_uri = (
+        links_bundle.get("pncp_uri")
+        or comprasnet_uri
+        or links_bundle.get("edital_uri")
+        or links_bundle.get("ata_uri")
+        or "https://www.gov.br/compras"
+    )
+    pncp_control_number: Optional[str] = None
+    if "/app/editais/" in pncp_uri:
+        m_pncp = re.match(r"https?://pncp\.gov\.br/app/editais/(\d{14})/(\d{4})/(\d+)", pncp_uri)
+        if m_pncp:
+            pncp_control_number = f"{m_pncp.group(1)}-1-{m_pncp.group(3).zfill(6)}/{m_pncp.group(2)}"
 
     source_inciso = INCISO_LABEL_MAP.get(inciso_roman, f"Inciso {inciso_roman} - Compras.gov.br (PDF Oficial)")
 
@@ -518,6 +578,7 @@ def _parse_single_quote_block(
         purchase_date=purchase_date_iso,
         pncp_or_compras_uri=pncp_uri,
         brand=brand or None,
+        pncp_control_number=pncp_control_number,
         purchase_key=purchase_key or None,
         forma_compra=forma_compra or None,
         modalidade_codigo=modalidade or None,

@@ -474,13 +474,37 @@ def build_agu_nota_tecnica_docx_bytes(
     # SEÇÃO II
     _add_heading("II - FONTES CONSULTADAS")
     incisos_txt = "; ".join(stats["incisos_usados"])
+    first_gov_rep = next(
+        ((it.get("report") or {}) for it in items_results if (it.get("report") or {}).get("source_origin") == "IMPORTACAO_PDF_COMPRAS_GOV"),
+        None,
+    )
+    if first_gov_rep:
+        gmeta = first_gov_rep.get("gov_pdf_metadata") or {}
+        num_p = gmeta.get("numero_pesquisa") or "S/N"
+        uasg_p = gmeta.get("uasg") or "N/I"
+        resp_p = gmeta.get("editado_por") or elaborador_nome
+        san_flag = bool(first_gov_rep.get("apply_sanitization", True))
+        san_clause = (
+            "com aplicação de saneamento estatístico automático (IN 65/2021 — IQR e μ ± σ)"
+            if san_flag
+            else "preservando integralmente as cotações marcadas como 'Compõe = Sim' no relatório oficial, sem expurgo estatístico adicional (opção do operador)"
+        )
+        source_detail_21 = (
+            f"mediante importação auditada do Relatório Detalhado Oficial do Módulo Pesquisa de Preços do "
+            f"Compras.gov.br (Pesquisa nº {num_p} — UASG {uasg_p}, responsável original: {resp_p}), "
+            f"{san_clause}, com preservação dos links de auditoria perante o Portal Nacional de Contratações Públicas (PNCP)."
+        )
+    else:
+        source_detail_21 = (
+            "com extração automatizada diretamente das bases oficiais de Dados Abertos do Compras.gov.br "
+            "(Módulos Pesquisa de Preço, ARP e Contratos) e validação de links perante o Portal Nacional de "
+            "Contratações Públicas (PNCP)."
+        )
     _add_body(
         f"Para a definição do valor estimado da contratação foram utilizados os parâmetros dos "
         f"{incisos_txt}, nos termos do art. 5º da Instrução Normativa SEGES/ME nº 65, de 7 de julho de 2021 "
         f"(norma regente sob a Lei nº 14.133/2021, em evolução procedimental à IN SEGES/ME nº 73/2020), "
-        f"com extração automatizada diretamente das bases oficiais de Dados Abertos do Compras.gov.br "
-        f"(Módulos Pesquisa de Preço, ARP e Contratos) e validação de links perante o Portal Nacional de "
-        f"Contratações Públicas (PNCP).",
+        f"{source_detail_21}",
         bold_prefix="2.1. ",
     )
     _add_body(
@@ -837,10 +861,28 @@ def build_agu_nota_tecnica_pdf_bytes(
         Paragraph(f"O objeto da presente contratação é {_safe_xml(objeto_geral)}.", st_body),
         Paragraph("II - FONTES CONSULTADAS", st_sec),
         Paragraph(
-            f"<b>2.1.</b> Para a definição do valor estimado da contratação foram utilizados os parâmetros dos "
-            f"{_safe_xml('; '.join(stats['incisos_usados']))}, nos termos do art. 5º da Instrução Normativa SEGES/ME "
-            f"nº 65/2021 (em evolução procedimental à IN SEGES/ME nº 73/2020), extraídos diretamente dos Dados Abertos "
-            f"do Compras.gov.br e validados perante o PNCP.",
+            (lambda first_gov_rep: (
+                f"<b>2.1.</b> Para a definição do valor estimado da contratação foram utilizados os parâmetros dos "
+                f"{_safe_xml('; '.join(stats['incisos_usados']))}, nos termos do art. 5º da Instrução Normativa SEGES/ME "
+                f"nº 65/2021 (em evolução procedimental à IN SEGES/ME nº 73/2020), "
+                + (
+                    f"mediante importação auditada do Relatório Detalhado Oficial do Compras.gov.br "
+                    f"(Pesquisa nº {_safe_xml(str((first_gov_rep.get('gov_pdf_metadata') or {}).get('numero_pesquisa') or 'S/N'))} — "
+                    f"UASG {_safe_xml(str((first_gov_rep.get('gov_pdf_metadata') or {}).get('uasg') or 'N/I'))}), "
+                    + (
+                        "com saneamento estatístico automático IN 65/2021 e preservação dos links oficiais do PNCP."
+                        if bool(first_gov_rep.get("apply_sanitization", True))
+                        else "preservando integralmente as cotações 'Compõe = Sim' do PDF oficial (opção do operador) e links do PNCP."
+                    )
+                    if first_gov_rep
+                    else "extraídos diretamente dos Dados Abertos do Compras.gov.br e validados perante o PNCP."
+                )
+            ))(
+                next(
+                    ((it.get("report") or {}) for it in items_results if (it.get("report") or {}).get("source_origin") == "IMPORTACAO_PDF_COMPRAS_GOV"),
+                    None,
+                )
+            ),
             st_body,
         ),
         Paragraph(
@@ -1645,7 +1687,7 @@ def build_process_manual_txt(
         "────────────────────────────────────────────────────────────────────────────────",
         "",
         "  [RAIZ DO PACOTE — PEÇAS MESTRES PARA JUNTADA DIRETA NO SEI]",
-        "    • 00_MANUAL_DIDATICO_DO_PROCESSO_LEIA_ME.pdf",
+        "    • 00_Manual_Didatico_do_Processo.pdf",
         "      Versão visual completa deste guia passo a passo para a equipe de licitação.",
         "",
         "    • 00_Mapa_Comparativo_Geral_Completo.xlsx",

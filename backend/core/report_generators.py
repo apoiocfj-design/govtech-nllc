@@ -2793,6 +2793,8 @@ def build_batch_zip_to_file(
     extract_gov_docs: bool = False,
     mode: str = "auto",
     progress_callback: Optional[Callable[[int, int, str], None]] = None,
+    source_gov_pdf_bytes: Optional[bytes] = None,
+    source_gov_pdf_filename: Optional[str] = None,
 ) -> str:
     """
     Gera o pacote .ZIP completo e enxuto (zero redundância processual) escrevendo diretamente
@@ -3004,6 +3006,14 @@ def build_batch_zip_to_file(
         done_steps += 1
 
         # 6. Caderno de Comprovantes Oficiais PNCP com QR Code (ÚNICA cópia em 04_Comprovantes_PNCP_Auditoria/)
+        if source_gov_pdf_bytes:
+            try:
+                safe_src = re.sub(r"[^A-Za-z0-9._-]+", "_", (source_gov_pdf_filename or "Relatorio_Original_Compras_Gov.pdf").strip())
+                if not safe_src.lower().endswith(".pdf"):
+                    safe_src += ".pdf"
+                zf.writestr(f"04_Comprovantes_PNCP_Auditoria/00_Relatorio_Original_Compras_Gov_{safe_src}", source_gov_pdf_bytes)
+            except Exception:
+                pass
         _report(done_steps, total_steps, "Emitindo Comprovantes Oficiais PNCP com QR Code (prova das contratações)...")
         try:
             try:
@@ -3109,6 +3119,8 @@ def build_batch_zip_bytes(
     elaborador_nome: str = "ENCARREGADO DO SETOR DE OBTENÇÃO",
     extract_gov_docs: bool = False,
     mode: str = "auto",
+    source_gov_pdf_bytes: Optional[bytes] = None,
+    source_gov_pdf_filename: Optional[str] = None,
 ) -> bytes:
     """Wrapper retrocompatível que constrói o ZIP via disco temporário e retorna os bytes."""
     fd, tmp_path = tempfile.mkstemp(prefix="govtech_batch_", suffix=".zip")
@@ -3122,6 +3134,8 @@ def build_batch_zip_bytes(
             elaborador_nome=elaborador_nome,
             extract_gov_docs=extract_gov_docs,
             mode=mode,
+            source_gov_pdf_bytes=source_gov_pdf_bytes,
+            source_gov_pdf_filename=source_gov_pdf_filename,
         )
         with open(tmp_path, "rb") as f:
             return f.read()
