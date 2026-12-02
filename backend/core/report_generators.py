@@ -3408,7 +3408,7 @@ def build_audit_certificate_pdf_bytes(
 
     # 2. Cabeçalho Oficial Unificado
     elements.append(Paragraph("REPÚBLICA FEDERATIVA DO BRASIL", subtitle_style))
-    elements.append(Paragraph(om_name.upper(), title_style))
+    elements.append(Paragraph(_x(om_name.upper()), title_style))
     elements.append(Paragraph("SETOR DE OBTENÇÃO E CONTRATAÇÕES PÚBLICAS • AUDITORIA IN 65/2021", subtitle_style))
     elements.append(Spacer(1, 4))
     elements.append(Paragraph("CERTIFICADO DE TRILHA DE AUDITORIA E INTEGRIDADE CRIPTOGRÁFICA", title_style))
@@ -3419,12 +3419,12 @@ def build_audit_certificate_pdf_bytes(
     is_valid = integrity.get("valid", True)
     status_text = "INTEGRIDADE CRIPTOGRÁFICA REGULAR • ZERO VIOLAÇÕES DETECTADAS" if is_valid else "ALERTA: QUEBRA DE INTEGRIDADE DETECTADA"
     status_bg = colors.HexColor("#D1FAE5") if is_valid else colors.HexColor("#FEE2E2")
-    status_fg = colors.HexColor("#065F46") if is_valid else colors.HexColor("#991B1B")
+    status_fg_hex = "#065F46" if is_valid else "#991B1B"
 
     info_data = [
         [
-            Paragraph("<b>SITUAÇÃO DO ENCADIAMENTO:</b>", cell_style),
-            Paragraph(f"<b><font color='{status_fg.hexval()}'>{status_text}</font></b>", cell_style),
+            Paragraph("<b>SITUAÇÃO DO ENCADEAMENTO:</b>", cell_style),
+            Paragraph(f"<b><font color='{status_fg_hex}'>{status_text}</font></b>", cell_style),
         ],
         [
             Paragraph("<b>ÚLTIMO HASH SHA-256 (BLOCKCHAIN TRAIL):</b>", cell_style),
