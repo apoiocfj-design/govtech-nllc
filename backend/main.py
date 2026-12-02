@@ -1507,7 +1507,6 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
         # 0.011A Importador Direto de Planilha Excel (.XLSX) ou CSV para o Lote de Pesquisa (O(1) RAM via read_only)
         if parsed.path == "/api/v1/catalog/import-spreadsheet":
             try:
-                import base64
                 data = json.loads(raw_body or "{}")
                 del raw_body
                 filename = str(data.get("filename") or "planilha.xlsx")
