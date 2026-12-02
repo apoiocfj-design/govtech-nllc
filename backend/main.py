@@ -348,7 +348,7 @@ def _get_cached_frontend_html() -> tuple[bytes, bytes]:
         return raw, gzip.compress(raw, compresslevel=5)
 
 
-def _execute_batch_research_items(items_in: list, months_back: int = 12, uf: str = None, progress_cb=None) -> dict:
+def _execute_batch_research_items(items_in: list, months_back: int = 12, uf: str = None, progress_cb=None, apply_ipca: bool = False) -> dict:
     """Executa pesquisa paralela de lote com relatório de progresso item a item (usada em modo síncrono e assíncrono)."""
     import concurrent.futures
     import threading
@@ -375,6 +375,7 @@ def _execute_batch_research_items(items_in: list, months_back: int = 12, uf: str
                 item_type=item_type,
                 months_back=months_back,
                 uf=uf,
+                apply_ipca=apply_ipca,
             ) if catalog_code else {"status": "NO_DATA", "message": "Código inválido."}
         except Exception as exc_one:
             res = {"status": "API_ERROR", "message": f"Falha na API do Compras.gov.br: {exc_one}"}
@@ -777,6 +778,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
             item_type = qs.get("item_type", ["MATERIAL"])[0]
             months_back = int(qs.get("months_back", ["12"])[0])
             uf = qs.get("uf", [None])[0] or None
+            apply_ipca = str(qs.get("apply_ipca", ["0"])[0]).lower() in ("1", "true", "yes", "sim")
 
             try:
                 res = price_controller.execute_in65_research(
@@ -785,6 +787,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     item_type=item_type,
                     months_back=months_back,
                     uf=uf,
+                    apply_ipca=apply_ipca,
                 )
                 self._send_json(200, res)
             except Exception as exc:
@@ -1458,6 +1461,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 items_in = list(data.get("items") or [])[:500]
                 months_back = int(data.get("months_back", 12))
                 uf = data.get("uf") or None
+                apply_ipca = bool(data.get("apply_ipca", False))
                 if not items_in:
                     self._send_json(400, {"error": "Nenhum item informado para pesquisa."})
                     return
@@ -1468,6 +1472,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         months_back=months_back,
                         uf=uf,
                         progress_cb=progress_cb,
+                        apply_ipca=apply_ipca,
                     )
 
                 job_status = batch_job_manager.submit_json_job(
@@ -1490,10 +1495,69 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 items_in = list(data.get("items") or [])[:500]
                 months_back = int(data.get("months_back", 12))
                 uf = data.get("uf") or None
-                payload_out = _execute_batch_research_items(items_in=items_in, months_back=months_back, uf=uf)
+                apply_ipca = bool(data.get("apply_ipca", False))
+                payload_out = _execute_batch_research_items(
+                    items_in=items_in, months_back=months_back, uf=uf, apply_ipca=apply_ipca
+                )
                 self._send_json(200, payload_out)
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
+            return
+
+        # 0.011A Importador Direto de Planilha Excel (.XLSX) ou CSV para o Lote de Pesquisa (O(1) RAM via read_only)
+        if parsed.path == "/api/v1/catalog/import-spreadsheet":
+            try:
+                import base64
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                filename = str(data.get("filename") or "planilha.xlsx")
+                b64_content = str(data.get("file_base64") or "").strip()
+                if not b64_content:
+                    self._send_json(400, {"error": "Envie um arquivo .XLSX ou .CSV."})
+                    return
+                if "," in b64_content and b64_content.lower().startswith("data:"):
+                    b64_content = b64_content.split(",", 1)[1]
+                file_bytes = base64.b64decode(b64_content)
+                del b64_content
+                try:
+                    from core.spreadsheet_importer import parse_batch_spreadsheet
+                except ImportError:
+                    from spreadsheet_importer import parse_batch_spreadsheet
+                result = parse_batch_spreadsheet(file_bytes, filename, catalog_engine=catalog_engine)
+                self._send_json(200, result)
+            except ValueError as v_exc:
+                self._send_json(400, {"error": str(v_exc)})
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao importar planilha: {exc}"})
+            return
+
+        # 0.011C Ponte Direta: Minuta Pré-Preenchida de DFD / Termo de Referência (Modelo AGU/MB em .DOCX)
+        if parsed.path == "/api/v1/prices/export-tr-dfd-docx":
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                items = data.get("items") or []
+                if not items:
+                    self._send_json(400, {"error": "Nenhum item pesquisado no lote para compor a minuta DFD/TR."})
+                    return
+                try:
+                    from core.tr_dfd_generator import build_tr_dfd_draft_docx_bytes
+                except ImportError:
+                    from tr_dfd_generator import build_tr_dfd_draft_docx_bytes
+                docx_bytes = build_tr_dfd_draft_docx_bytes(
+                    items_results=items,
+                    om_name=str(data.get("om_name") or "MARINHA DO BRASIL"),
+                    elaborador_nome=str(data.get("elaborador") or "ENCARREGADO DO SETOR DE OBTENÇÃO"),
+                    ordenador_nome=str(data.get("ordenador") or "ORDENADOR DE DESPESAS"),
+                    processo_titulo=str(data.get("processo_titulo") or ""),
+                )
+                self._send_binary(
+                    docx_bytes,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    f"Minuta_DFD_TR_AGU_{len(items)}_itens.docx",
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao gerar minuta DFD/TR: {exc}"})
             return
 
         # 0.011B Importar Pesquisa de Preços Oficial do Compras.gov.br (.PDF Relatório Detalhado) sem consultar APIs externas

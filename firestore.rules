@@ -38,7 +38,47 @@ service cloud.firestore {
     //    Trilha de auditoria e contingência para jobs que falharam após tentativas.
     //    Acesso estritamente administrativo e de auditoria (Admin SDK tem bypass natural).
     //
-    // 3. Demais coleções:
+    // 3. Coleção: govtech_processos/{procId}
+    //    Processos de pesquisa de preços / contratações salvos na nuvem pela OM ("Meus Processos da OM").
+    //    Leitura/criação/atualização autenticada para colaboração entre operadores da OM;
+    //    exclusão restrita ao criador original ou administrador.
+    //    Campos Obrigatórios:
+    //      - titulo: string (1..200 chars)
+    //      - om_name: string (1..200 chars)
+    //      - created_by_uid: string (== request.auth.uid na criação, imutável em updates)
+    //      - created_by_label: string (1..150 chars)
+    //      - updated_by_uid: string (== request.auth.uid na criação e em updates)
+    //      - updated_by_label: string (1..150 chars)
+    //      - created_at: timestamp (imutável em updates)
+    //      - updated_at: timestamp
+    //      - items_count: int (0..500)
+    //      - total_lote: number (>= 0)
+    //      - months_back: int (1..60)
+    //      - tray_items: list (size <= 500)
+    //    Campos Opcionais Permitidos:
+    //      - results_snapshot: string (<= 800.000 chars) ou null
+    //      - apply_ipca: bool
+    //      - apply_sanitization: bool
+    //      - observacoes: string (<= 1.000 chars)
+    //
+    // 4. Coleção: govtech_audit_trail/{entryId}
+    //    Espelho imutável (append-only) na nuvem da trilha de auditoria SHA-256 (conformidade TCU/CGU).
+    //    Leitura e criação autenticada com validação estrita; update e delete bloqueados (false).
+    //    Campos Obrigatórios:
+    //      - event_type: string (1..80 chars)
+    //      - actor_uid: string (== request.auth.uid)
+    //      - actor_label: string (1..150 chars)
+    //      - summary: string (1..500 chars)
+    //      - created_at: timestamp
+    //      - client_timestamp_iso: string (1..64 chars)
+    //    Campos Opcionais Permitidos:
+    //      - payload_hash: string (<= 128 chars)
+    //      - item_count: int (0..1000)
+    //      - total_value: number (>= 0)
+    //      - om_name: string (<= 200 chars)
+    //      - details: string (<= 2.000 chars)
+    //
+    // 5. Demais coleções:
     //    Bloqueio padrão estrito (Deny by default).
     // ===============================================================
 
@@ -203,6 +243,123 @@ service cloud.firestore {
       // Apenas administradores e auditores credenciados podem ler a dead-letter queue;
       // Clientes comuns têm leitura e escrita bloqueadas (false)
       allow read, write: if isAdmin() || isAuditor();
+    }
+
+    // ===============================================================
+    // Domain Validator: govtech_processos
+    // ===============================================================
+
+    // Lista estrita de campos permitidos para processos salvos da OM
+    function allowedProcessoFields() {
+      return [
+        'titulo', 'om_name', 'created_by_uid', 'created_by_label',
+        'updated_by_uid', 'updated_by_label', 'created_at', 'updated_at',
+        'items_count', 'total_lote', 'months_back', 'tray_items',
+        'results_snapshot', 'apply_ipca', 'apply_sanitization', 'observacoes'
+      ];
+    }
+
+    // Validador estrutural completo (utilizado tanto no create quanto no update)
+    function isValidProcesso(data) {
+      return hasOnlyAllowedFields(allowedProcessoFields()) &&
+             hasRequiredFields([
+               'titulo', 'om_name', 'created_by_uid', 'created_by_label',
+               'updated_by_uid', 'updated_by_label', 'created_at', 'updated_at',
+               'items_count', 'total_lote', 'months_back', 'tray_items'
+             ]) &&
+             data.titulo is string && data.titulo.size() >= 1 && data.titulo.size() <= 200 &&
+             data.om_name is string && data.om_name.size() >= 1 && data.om_name.size() <= 200 &&
+             data.created_by_uid is string && data.created_by_uid.size() >= 1 && data.created_by_uid.size() <= 128 &&
+             data.created_by_label is string && data.created_by_label.size() >= 1 && data.created_by_label.size() <= 150 &&
+             data.updated_by_uid is string && data.updated_by_uid.size() >= 1 && data.updated_by_uid.size() <= 128 &&
+             data.updated_by_label is string && data.updated_by_label.size() >= 1 && data.updated_by_label.size() <= 150 &&
+             data.created_at is timestamp &&
+             data.updated_at is timestamp &&
+             data.items_count is int && data.items_count >= 0 && data.items_count <= 500 &&
+             data.total_lote is number && data.total_lote >= 0 &&
+             data.months_back is int && data.months_back >= 1 && data.months_back <= 60 &&
+             data.tray_items is list && data.tray_items.size() <= 500 &&
+             (!('results_snapshot' in data) || data.results_snapshot == null || (data.results_snapshot is string && data.results_snapshot.size() <= 800000)) &&
+             (!('apply_ipca' in data) || data.apply_ipca is bool) &&
+             (!('apply_sanitization' in data) || data.apply_sanitization is bool) &&
+             (!('observacoes' in data) || (data.observacoes is string && data.observacoes.size() <= 1000));
+    }
+
+    // ===============================================================
+    // Regras de Acesso: Coleção govtech_processos
+    // ===============================================================
+    match /govtech_processos/{procId} {
+
+      // Operadores autenticados da OM podem ler/listar processos salvos para continuidade colaborativa
+      allow read: if isAuthenticated();
+
+      // Criação autenticada com vínculo estrito de autoria e validação completa de schema
+      allow create: if isAuthenticated() &&
+                       isValidProcesso(request.resource.data) &&
+                       request.resource.data.created_by_uid == request.auth.uid &&
+                       request.resource.data.updated_by_uid == request.auth.uid;
+
+      // Atualização autenticada preservando campos imutáveis (created_by_uid, created_at)
+      // e registrando o operador atual em updated_by_uid
+      allow update: if isAuthenticated() &&
+                       isValidProcesso(request.resource.data) &&
+                       request.resource.data.created_by_uid == resource.data.created_by_uid &&
+                       request.resource.data.created_at == resource.data.created_at &&
+                       request.resource.data.updated_by_uid == request.auth.uid;
+
+      // Exclusão permitida apenas ao criador original do processo ou administrador
+      allow delete: if isAuthenticated() &&
+                       (resource.data.created_by_uid == request.auth.uid || isAdmin());
+    }
+
+    // ===============================================================
+    // Domain Validator: govtech_audit_trail
+    // ===============================================================
+
+    // Lista estrita de campos permitidos para entradas da trilha de auditoria
+    function allowedAuditEntryFields() {
+      return [
+        'event_type', 'actor_uid', 'actor_label', 'summary',
+        'created_at', 'client_timestamp_iso', 'payload_hash',
+        'item_count', 'total_value', 'om_name', 'details'
+      ];
+    }
+
+    // Validador estrutural completo para trilha de auditoria append-only
+    function isValidAuditEntry(data) {
+      return hasOnlyAllowedFields(allowedAuditEntryFields()) &&
+             hasRequiredFields([
+               'event_type', 'actor_uid', 'actor_label', 'summary',
+               'created_at', 'client_timestamp_iso'
+             ]) &&
+             data.event_type is string && data.event_type.size() >= 1 && data.event_type.size() <= 80 &&
+             data.actor_uid is string && data.actor_uid.size() >= 1 && data.actor_uid.size() <= 128 &&
+             data.actor_label is string && data.actor_label.size() >= 1 && data.actor_label.size() <= 150 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+             data.created_at is timestamp &&
+             data.client_timestamp_iso is string && data.client_timestamp_iso.size() >= 1 && data.client_timestamp_iso.size() <= 64 &&
+             (!('payload_hash' in data) || (data.payload_hash is string && data.payload_hash.size() <= 128)) &&
+             (!('item_count' in data) || (data.item_count is int && data.item_count >= 0 && data.item_count <= 1000)) &&
+             (!('total_value' in data) || (data.total_value is number && data.total_value >= 0)) &&
+             (!('om_name' in data) || (data.om_name is string && data.om_name.size() <= 200)) &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 2000));
+    }
+
+    // ===============================================================
+    // Regras de Acesso: Coleção govtech_audit_trail
+    // ===============================================================
+    match /govtech_audit_trail/{entryId} {
+
+      // Usuários autenticados podem consultar a trilha de auditoria
+      allow read: if isAuthenticated();
+
+      // Registro append-only com vínculo estrito de actor_uid ao usuário autenticado
+      allow create: if isAuthenticated() &&
+                       isValidAuditEntry(request.resource.data) &&
+                       request.resource.data.actor_uid == request.auth.uid;
+
+      // Trilha imutável (conformidade TCU/CGU): nenhuma alteração ou exclusão pelo cliente
+      allow update, delete: if false;
     }
 
     // ===============================================================

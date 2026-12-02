@@ -614,7 +614,10 @@
             Fonte oficial: <strong>compras homologadas no Compras.gov.br (espectro de 12M a 48M)</strong> ou importação direta do Relatório Detalhado (.PDF), com links auditáveis no PNCP.
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="openCloudProcessesModal()" class="h-9 bg-[#1e2d3d] hover:bg-[#2a3f54] text-[#e5cfa0] font-black px-3.5 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 border border-[#c5a365]/40" title="Salvar ou retomar processos de pesquisa da OM na nuvem (Firestore)">
+            <i data-lucide="cloud" class="w-4 h-4 text-[#c5a365]"></i> <span>Processos da OM</span>
+          </button>
           <button onclick="openImportGovPdfModal()" class="h-9 bg-emerald-700 hover:bg-emerald-800 text-white font-black px-3.5 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 border border-emerald-500/40" title="Já possui a pesquisa concluída no Compras.gov.br? Importe o PDF Detalhado e gere o .ZIP na hora, sem nova consulta às APIs">
             <i data-lucide="file-up" class="w-4 h-4 text-emerald-200"></i> <span>Importar Pesquisa Gov (.PDF) — Direto p/ ZIP</span>
           </button>
@@ -670,6 +673,12 @@
             <p id="temporalLegalHint" class="text-[10px] leading-snug text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1 font-medium">
               <strong>≤ 12 meses:</strong> Regra geral (Art. 5º, I da IN 65/2021) — plena conformidade temporal.
             </p>
+            <label id="ipcaCorrectionBox" class="hidden flex items-center gap-2 bg-amber-50/90 border border-amber-300 rounded-lg px-2.5 py-1.5 cursor-pointer select-none">
+              <input id="chkApplyIpcaCorrection" type="checkbox" checked class="w-3.5 h-3.5 rounded accent-[#1e2d3d] cursor-pointer" />
+              <span class="text-[10px] leading-tight text-amber-950 font-bold">
+                Atualizar cotações &gt; 12M pelo <strong>IPCA oficial (BCB)</strong> <span class="font-normal text-amber-800">(Acórdão TCU 1.875/2021-P)</span>
+              </span>
+            </label>
           </div>
 
           <button id="btnProcessBatch" onclick="processBatchResearch()" class="mt-auto h-10 bg-[#3b6e5c] hover:bg-[#2d5849] disabled:opacity-40 disabled:cursor-not-allowed text-white font-black px-3 rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5 border border-[#4d8571]/50">
@@ -807,7 +816,13 @@
                   <button type="button" onclick="this.closest('details').open=false; downloadBatchCertidoesBoth();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-100 font-semibold flex items-center gap-2 transition">
                     <span>🛡️</span> <span>Raio-X Certidões (Word + PDF)</span>
                   </button>
+                  <button type="button" onclick="this.closest('details').open=false; downloadBatchTrDfdDocx();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-500/20 text-[#e5cfa0] font-bold flex items-center gap-2 transition">
+                    <span>📝</span> <span>Minuta DFD / TR Pré-Preenchida (.DOCX)</span>
+                  </button>
                   <div class="border-t border-white/10 my-1"></div>
+                  <button type="button" onclick="this.closest('details').open=false; openCloudProcessesModal();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-500/20 text-sky-200 font-semibold flex items-center gap-2 transition">
+                    <span>☁️</span> <span>Salvar Processo na Nuvem (OM)</span>
+                  </button>
                   <button type="button" onclick="this.closest('details').open=false; openPncpPayloadModal();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-amber-200 font-semibold flex items-center gap-2 transition">
                     <span>📡</span> <span>Payload Integração PNCP (.JSON)</span>
                   </button>
@@ -2912,7 +2927,7 @@
       if (rep) rep.value = clean || "MARINHA DO BRASIL";
     }
 
-    // Inicialização automática do nome da OM ao carregar
+    // Inicialização automática do nome da OM + Pré-aquecimento silencioso do Backend Render (zero cold-start)
     window.addEventListener("DOMContentLoaded", () => {
       try {
         const stored = localStorage.getItem("userGlobalOrgName");
@@ -2921,6 +2936,17 @@
           input.value = stored;
         }
       } catch (e) {}
+
+      // Pré-aquecimento silencioso imediato (dispara já na tela de login para acordar o Render)
+      const _silentWakeup = () => {
+        if (document.visibilityState === "hidden") return;
+        fetch("/api/v1/health", { cache: "no-store" }).catch(() => {});
+      };
+      _silentWakeup();
+      // Keep-alive discreto a cada 9 minutos enquanto a aba estiver ativa
+      if (!window._govtechKeepAliveTimer) {
+        window._govtechKeepAliveTimer = setInterval(_silentWakeup, 9 * 60 * 1000);
+      }
     });
 
     let activePriceReport = null;
@@ -7077,6 +7103,10 @@
         hintEl.className = `text-[10px] leading-snug rounded-lg px-2 py-1 font-medium ${meta.hintCls}`;
         hintEl.innerHTML = meta.hintHtml;
       }
+      const ipcaBox = document.getElementById("ipcaCorrectionBox");
+      if (ipcaBox) {
+        ipcaBox.classList.toggle("hidden", m <= 12);
+      }
 
       // Se houver itens na bandeja sem demanda na janela anterior, re-verifica automaticamente na nova faixa ampliada
       if (m > 24 && Array.isArray(batchTrayItems) && batchTrayItems.length > 0) {
@@ -7176,6 +7206,8 @@
       });
 
       try {
+        const applyIpcaEl = document.getElementById("chkApplyIpcaCorrection");
+        const applyIpca = chosenMonths > 12 && (!applyIpcaEl || applyIpcaEl.checked);
         const reqBody = JSON.stringify({
           items: selectedItems.map(it => ({
             code: it.code,
@@ -7184,7 +7216,8 @@
             unit: it.unit === "UN" ? "" : (it.unit || ""),
             qty: it.qty || 1
           })),
-          months_back: chosenMonths
+          months_back: chosenMonths,
+          apply_ipca: applyIpca
         });
 
         let data = null;
@@ -7293,6 +7326,8 @@
       const targetMonths = overrideMonths || window.selectedResearchMonthsBack || 12;
       showAppNotification(`Consultando item ${r.code} no Compras.gov.br (faixa de até ${targetMonths} meses)...`, "info");
       try {
+        const applyIpcaEl = document.getElementById("chkApplyIpcaCorrection");
+        const applyIpca = targetMonths > 12 && (!applyIpcaEl || applyIpcaEl.checked);
         const resp = await fetch("/api/v1/prices/batch-research", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -7304,7 +7339,8 @@
               unit: r.unit === "UN" ? "" : (r.unit || ""),
               qty: r.qty || 1
             }],
-            months_back: targetMonths
+            months_back: targetMonths,
+            apply_ipca: applyIpca
           })
         });
         const data = await resp.json();
@@ -8476,6 +8512,17 @@
         <button onclick="closeDemandParserModal()" class="text-slate-400 hover:text-slate-800 text-xl font-bold px-2">✕</button>
       </div>
 
+      <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 shrink-0">
+        <div class="text-[11px] text-emerald-950 leading-snug">
+          <strong>Planilha Excel (.XLSX) ou CSV pronta?</strong>
+          <span class="block text-[10px] text-emerald-800">Detecta automaticamente colunas de Código CATMAT/CATSER, Descrição, Unidade e Quantidade.</span>
+        </div>
+        <label class="cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white font-black px-3.5 py-2 rounded-xl text-[11px] shadow-xs transition whitespace-nowrap inline-flex items-center gap-1.5">
+          <span>📊</span> <span>Importar .XLSX / .CSV</span>
+          <input id="inputBatchSpreadsheet" type="file" accept=".xlsx,.csv" class="hidden" onchange="handleImportBatchSpreadsheet(event)" />
+        </label>
+      </div>
+
       <textarea
         id="modalDemandRawText"
         rows="5"
@@ -8498,6 +8545,48 @@
         <button onclick="addAllParsedDemandToBatch()" class="bg-[#c5a365] hover:bg-[#b39050] text-[#1e2d3d] font-black px-5 py-2.5 rounded-xl text-xs shadow transition border border-[#c9962b]">
           ✅ Adicionar Itens Escolhidos ao Lote
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: PROCESSOS DA OM SALVOS NA NUVEM (FIRESTORE)                     -->
+  <!-- ===================================================================== -->
+  <div id="cloudProcessesModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm p-4 md:p-8 flex items-center justify-center no-print">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full p-6 space-y-4 border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">☁️</span>
+          <div>
+            <h3 class="text-base font-black text-[#1e2d3d]">Meus Processos da OM (Nuvem Firestore)</h3>
+            <p class="text-xs text-slate-500">Salve o lote atual (com ou sem resultados pesquisados) para retomar em qualquer computador autorizado.</p>
+          </div>
+        </div>
+        <button onclick="closeCloudProcessesModal()" class="text-slate-400 hover:text-slate-800 text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2 shrink-0">
+        <label class="text-[11px] font-black uppercase text-slate-600 block">Salvar Processo Atual na Nuvem</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="cloudProcessTitleInput" type="text" maxlength="180" placeholder="Ex.: DL 98/2026 — Material de Expediente e TI" class="flex-1 h-10 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#1e2d3d]" />
+          <button id="btnSaveCloudProcess" onclick="saveCurrentProcessToCloud()" class="h-10 bg-[#1e2d3d] hover:bg-[#2a3f54] text-[#e5cfa0] font-black px-4 rounded-xl text-xs shadow-sm transition whitespace-nowrap">
+            💾 Salvar Lote Atual
+          </button>
+        </div>
+        <p id="cloudProcessSaveHint" class="text-[10px] text-slate-500">Salva os itens da bandeja, faixa temporal e os preços pesquisados/curados no banco seguro da OM.</p>
+      </div>
+
+      <div class="flex items-center justify-between shrink-0">
+        <span class="text-[11px] font-black uppercase text-slate-500">Processos Salvos na OM</span>
+        <button onclick="loadCloudProcessesList()" class="text-[11px] font-bold text-[#1e2d3d] hover:underline">↻ Atualizar lista</button>
+      </div>
+
+      <div id="cloudProcessesList" class="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[140px]">
+        <div class="text-xs text-slate-400 italic text-center py-8">Carregando processos salvos...</div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t shrink-0">
+        <button onclick="closeCloudProcessesModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Fechar</button>
       </div>
     </div>
   </div>
@@ -9559,21 +9648,52 @@
     }
 
     async function logAuditEvent(action, target, details, legalBasis) {
+      const actorLabel = getAuditOperatorLabel();
+      let backendHash = "";
       try {
-        await fetch("/api/v1/audit/log", {
+        const r = await fetch("/api/v1/audit/log", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            user: getAuditOperatorLabel(),
+            user: actorLabel,
             action: action || "OPERACAO_SISTEMA",
             target_item: target || "Geral",
             details: details || "Operação realizada pelo operador",
             legal_basis: legalBasis || "Lei nº 14.133/2021"
           })
         });
+        if (r && r.ok) {
+          const j = await r.json().catch(() => ({}));
+          backendHash = String((j.entry && j.entry.sha256_hash) || j.sha256_hash || "").slice(0, 128);
+        }
       } catch (e) {
         console.warn("Audit trail logging failed silently:", e);
       }
+
+      // Espelho permanente imutável no Firestore (sobrevive a reinícios do Render)
+      try {
+        if (typeof firebase !== "undefined" && firebase.auth && firebase.firestore) {
+          const authUser = firebase.auth().currentUser;
+          if (authUser) {
+            const db = firebase.firestore();
+            const omInput = document.getElementById("userGlobalOrgName");
+            const omName = (omInput && omInput.value.trim()) ? omInput.value.trim().slice(0, 200) : "MARINHA DO BRASIL";
+            const summaryTxt = `[${String(target || "Geral").slice(0, 120)}] ${String(details || "Operação realizada").slice(0, 350)}`.slice(0, 500);
+            const payload = {
+              event_type: String(action || "OPERACAO_SISTEMA").slice(0, 80),
+              actor_uid: authUser.uid,
+              actor_label: String(actorLabel || authUser.email || "Operador").slice(0, 150),
+              summary: summaryTxt,
+              created_at: firebase.firestore.FieldValue.serverTimestamp(),
+              client_timestamp_iso: new Date().toISOString(),
+              om_name: omName,
+              details: String(legalBasis || "Lei nº 14.133/2021").slice(0, 2000)
+            };
+            if (backendHash) payload.payload_hash = backendHash;
+            db.collection("govtech_audit_trail").add(payload).catch(() => {});
+          }
+        }
+      } catch (_) {}
     }
 
     async function openAuditTrailModal() {
@@ -9587,6 +9707,312 @@
     function closeAuditTrailModal() {
       const m = document.getElementById("modalAuditTrail");
       if (m) m.classList.add("hidden");
+    }
+
+    // =========================================================================
+    // MELHORIA 4: PONTE DIRETA ABA 1 -> MINUTA DFD / TERMO DE REFERÊNCIA (.DOCX)
+    // =========================================================================
+    async function downloadBatchTrDfdDocx() {
+      const valid = (batchResearchResults || []).filter(r => r && r.has_data);
+      if (valid.length === 0) {
+        showAppNotification("Pesquise ou importe ao menos 1 item antes de gerar a Minuta DFD / TR.", "warn");
+        return;
+      }
+      const omInput = document.getElementById("userGlobalOrgName");
+      const omName = (omInput && omInput.value.trim()) ? omInput.value.trim() : "MARINHA DO BRASIL";
+      const elabEl = document.getElementById("inputElaborador");
+      const ordEl = document.getElementById("inputOrdenador");
+      const elaborador = (elabEl && elabEl.value.trim()) ? elabEl.value.trim() : getAuditOperatorLabel();
+      const ordenador = (ordEl && ordEl.value.trim()) ? ordEl.value.trim() : "ORDENADOR DE DESPESAS";
+
+      showAppNotification(`Gerando Minuta DFD / TR AGU com ${valid.length} item(ns)...`, "info");
+      try {
+        const resp = await fetch("/api/v1/prices/export-tr-dfd-docx", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: valid,
+            om_name: omName,
+            elaborador,
+            ordenador,
+            processo_titulo: window._activeCloudProcessTitle || ""
+          })
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${resp.status}`);
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Minuta_DFD_TR_AGU_${valid.length}_itens.docx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+        showAppNotification(`Minuta DFD / TR (.DOCX) baixada com ${valid.length} item(ns)!`, "success");
+        logAuditEvent("EXPORTACAO_MINUTA_DFD_TR", `${valid.length} item(ns)`, "Emissão da minuta pré-preenchida DFD/TR modelo AGU/MB", "Lei nº 14.133/2021, Arts. 18 e 23");
+      } catch (e) {
+        showAppNotification("Falha ao gerar Minuta DFD / TR: " + e.message, "error");
+      }
+    }
+
+    // =========================================================================
+    // MELHORIA 5: IMPORTADOR DIRETO DE PLANILHA EXCEL (.XLSX / .CSV) NO PASSO 1
+    // =========================================================================
+    async function handleImportBatchSpreadsheet(event) {
+      const input = event && event.target;
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 12 * 1024 * 1024) {
+        showAppNotification("Arquivo excede o limite de 12 MB.", "error");
+        input.value = "";
+        return;
+      }
+      showAppNotification(`Lendo planilha "${file.name}"...`, "info");
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Erro ao ler arquivo local."));
+          reader.readAsDataURL(file);
+        });
+        const resp = await fetch("/api/v1/catalog/import-spreadsheet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: file.name, file_base64: b64 })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== "SUCCESS") {
+          throw new Error(data.error || "Não foi possível extrair itens da planilha.");
+        }
+        const imported = Array.isArray(data.items) ? data.items : [];
+        if (imported.length === 0) {
+          showAppNotification("Nenhum código CATMAT/CATSER válido encontrado na planilha.", "warn");
+        } else {
+          if (typeof addItemsToBatchTrayBulk === "function") {
+            addItemsToBatchTrayBulk(imported);
+          } else {
+            imported.forEach(it => addItemToBatchTray(it.code, it.type || "MATERIAL", it.description || "", it.unit || "UN", it.qty || 1));
+          }
+          closeDemandParserModal();
+          showAppNotification(`Planilha importada: ${imported.length} item(ns) adicionados ao lote!`, "success");
+          logAuditEvent("IMPORTACAO_PLANILHA_LOTE", file.name, `${imported.length} item(ns) carregados via planilha Excel/CSV`, "IN SEGES/ME nº 65/2021");
+        }
+      } catch (e) {
+        showAppNotification("Erro ao importar planilha: " + e.message, "error");
+      } finally {
+        if (input) input.value = "";
+      }
+    }
+
+    // =========================================================================
+    // MELHORIA 2: MEUS PROCESSOS DA OM NA NUVEM (FIRESTORE govtech_processos)
+    // =========================================================================
+    function openCloudProcessesModal() {
+      const m = document.getElementById("cloudProcessesModal");
+      if (!m) return;
+      m.classList.remove("hidden");
+      const titleInput = document.getElementById("cloudProcessTitleInput");
+      if (titleInput && !titleInput.value.trim()) {
+        const dt = new Date().toLocaleDateString("pt-BR");
+        const n = (batchTrayItems || []).length;
+        titleInput.value = window._activeCloudProcessTitle || `Pesquisa IN 65 (${n} itens) — ${dt}`;
+      }
+      loadCloudProcessesList();
+    }
+
+    function closeCloudProcessesModal() {
+      const m = document.getElementById("cloudProcessesModal");
+      if (m) m.classList.add("hidden");
+    }
+
+    async function loadCloudProcessesList() {
+      const listEl = document.getElementById("cloudProcessesList");
+      if (!listEl) return;
+      if (typeof firebase === "undefined" || !firebase.auth || !firebase.firestore || !firebase.auth().currentUser) {
+        listEl.innerHTML = `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-4 text-center">Faça login com sua conta autorizada da OM para acessar os processos salvos na nuvem.</div>`;
+        return;
+      }
+      listEl.innerHTML = `<div class="text-xs text-slate-400 italic text-center py-6">Buscando processos da OM na nuvem...</div>`;
+      try {
+        const snap = await firebase.firestore()
+          .collection("govtech_processos")
+          .orderBy("updated_at", "desc")
+          .limit(40)
+          .get();
+        if (snap.empty) {
+          listEl.innerHTML = `<div class="text-xs text-slate-500 italic text-center py-8">Nenhum processo salvo na nuvem ainda. Use o campo acima para salvar o lote atual.</div>`;
+          return;
+        }
+        const curUid = firebase.auth().currentUser.uid;
+        const isAdminUser = window.govtechCurrentUser && ["SUPERADMIN", "ADMIN_AUXILIAR"].includes(String(window.govtechCurrentUser.perfil || "").toUpperCase());
+        listEl.innerHTML = snap.docs.map(doc => {
+          const d = doc.data() || {};
+          const dtStr = d.updated_at && d.updated_at.toDate ? d.updated_at.toDate().toLocaleString("pt-BR", { hour12: false }) : "—";
+          const totalFmt = Number(d.total_lote || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          const hasSnap = Boolean(d.results_snapshot);
+          const canDel = d.created_by_uid === curUid || isAdminUser;
+          return `
+            <div class="border border-slate-200 rounded-2xl p-3 bg-white hover:border-[#c5a365] transition flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-black text-[#1e2d3d] truncate">${escapeHtml(d.titulo || "Processo sem título")}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${hasSnap ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}">${hasSnap ? "Com preços pesquisados" : "Somente lote"}</span>
+                </div>
+                <div class="text-[10px] text-slate-500 mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                  <span>📦 ${Number(d.items_count || 0)} item(ns)</span>
+                  <span>💰 ${totalFmt}</span>
+                  <span>⏱️ ${Number(d.months_back || 12)}M</span>
+                  <span>👤 ${escapeHtml(d.updated_by_label || d.created_by_label || "Operador")}</span>
+                  <span>🕒 ${dtStr}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="loadCloudProcessById('${doc.id}')" class="px-3 py-1.5 rounded-xl bg-[#1e2d3d] hover:bg-[#2a3f54] text-[#e5cfa0] text-[11px] font-black transition">📂 Abrir</button>
+                ${canDel ? `<button onclick="deleteCloudProcessById('${doc.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition" title="Excluir processo">🗑️</button>` : ""}
+              </div>
+            </div>`;
+        }).join("");
+      } catch (e) {
+        listEl.innerHTML = `<div class="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-4">Erro ao listar processos: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function saveCurrentProcessToCloud() {
+      if (typeof firebase === "undefined" || !firebase.auth || !firebase.firestore || !firebase.auth().currentUser) {
+        showAppNotification("Autentique-se primeiro para salvar processos na nuvem.", "warn");
+        return;
+      }
+      const tray = Array.isArray(batchTrayItems) ? batchTrayItems : [];
+      if (tray.length === 0) {
+        showAppNotification("Adicione pelo menos 1 item ao lote antes de salvar na nuvem.", "warn");
+        return;
+      }
+      const titleInput = document.getElementById("cloudProcessTitleInput");
+      const titulo = (titleInput && titleInput.value.trim()) ? titleInput.value.trim().slice(0, 200) : `Processo IN 65 (${tray.length} itens)`;
+      const omInput = document.getElementById("userGlobalOrgName");
+      const omName = (omInput && omInput.value.trim()) ? omInput.value.trim().slice(0, 200) : "MARINHA DO BRASIL";
+      const authUser = firebase.auth().currentUser;
+      const actorLabel = String(getAuditOperatorLabel() || authUser.email || "Operador").slice(0, 150);
+      const monthsBack = Number(window.selectedResearchMonthsBack || 12);
+      const applyIpcaEl = document.getElementById("chkApplyIpcaCorrection");
+      const applyIpca = monthsBack > 12 && (!applyIpcaEl || applyIpcaEl.checked);
+      const totalLote = (batchResearchResults || []).reduce((acc, r) => acc + Number((r && r.total_price) || 0), 0);
+
+      // Compacta snapshot de resultados respeitando o limite de 750 KB do Firestore
+      let resultsSnapshot = null;
+      if (Array.isArray(batchResearchResults) && batchResearchResults.length > 0) {
+        try {
+          const compactResults = batchResearchResults.map(r => {
+            const rep = r && r.report ? { ...r.report } : null;
+            if (rep && Array.isArray(rep.purged_quotes) && rep.purged_quotes.length > 20) {
+              rep.purged_quotes = rep.purged_quotes.slice(0, 20);
+            }
+            if (rep && Array.isArray(rep.valid_quotes) && rep.valid_quotes.length > 60) {
+              rep.valid_quotes = rep.valid_quotes.slice(0, 60);
+            }
+            return { ...r, report: rep };
+          });
+          const rawJson = JSON.stringify(compactResults);
+          if (rawJson.length <= 750000) {
+            resultsSnapshot = rawJson;
+          }
+        } catch (_) {}
+      }
+
+      const cleanTray = tray.slice(0, 500).map(it => ({
+        code: Number(it.code) || 0,
+        type: String(it.type || "MATERIAL").slice(0, 20),
+        description: String(it.description || "").slice(0, 300),
+        unit: String(it.unit || "UN").slice(0, 40),
+        qty: Number(it.qty || 1),
+        selected: it.selected !== false
+      }));
+
+      const btn = document.getElementById("btnSaveCloudProcess");
+      if (btn) btn.disabled = true;
+      try {
+        const nowTs = firebase.firestore.FieldValue.serverTimestamp();
+        await firebase.firestore().collection("govtech_processos").add({
+          titulo,
+          om_name: omName,
+          created_by_uid: authUser.uid,
+          created_by_label: actorLabel,
+          updated_by_uid: authUser.uid,
+          updated_by_label: actorLabel,
+          created_at: nowTs,
+          updated_at: nowTs,
+          items_count: cleanTray.length,
+          total_lote: Number(totalLote.toFixed(2)),
+          months_back: monthsBack,
+          tray_items: cleanTray,
+          results_snapshot: resultsSnapshot,
+          apply_ipca: Boolean(applyIpca),
+          apply_sanitization: true
+        });
+        window._activeCloudProcessTitle = titulo;
+        showAppNotification(`Processo "${titulo}" salvo com sucesso na nuvem da OM!`, "success");
+        logAuditEvent("PROCESSO_SALVO_NUVEM", titulo, `${cleanTray.length} item(ns), total R$ ${totalLote.toFixed(2)}`, "Governança Digital OM / Firestore");
+        loadCloudProcessesList();
+      } catch (e) {
+        showAppNotification("Erro ao salvar processo na nuvem: " + e.message, "error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loadCloudProcessById(procId) {
+      if (!procId || typeof firebase === "undefined" || !firebase.firestore) return;
+      try {
+        const doc = await firebase.firestore().collection("govtech_processos").doc(procId).get();
+        if (!doc.exists) {
+          showAppNotification("Processo não encontrado na nuvem.", "warn");
+          return;
+        }
+        const d = doc.data() || {};
+        batchTrayItems = Array.isArray(d.tray_items) ? d.tray_items : [];
+        window._activeCloudProcessTitle = d.titulo || "";
+        if (typeof setResearchMonthsBack === "function" && d.months_back) {
+          setResearchMonthsBack(d.months_back);
+        }
+        const ipcaEl = document.getElementById("chkApplyIpcaCorrection");
+        if (ipcaEl && typeof d.apply_ipca === "boolean") ipcaEl.checked = d.apply_ipca;
+
+        let loadedResults = [];
+        if (d.results_snapshot) {
+          try { loadedResults = JSON.parse(d.results_snapshot); } catch (_) { loadedResults = []; }
+        }
+        batchResearchResults = Array.isArray(loadedResults) ? loadedResults : [];
+        renderBatchTray();
+        if (batchResearchResults.length > 0) {
+          activeBatchItemIndex = Math.max(0, batchResearchResults.findIndex(r => r && r.has_data));
+          window.lastResearchSignature = batchSignature(batchTrayItems.filter(it => it.selected !== false));
+          renderBatchResults({ results: batchResearchResults, total_lote: d.total_lote || 0 });
+          switchBatchWorkflowView("results");
+          inspectBatchItem(activeBatchItemIndex, false);
+        } else {
+          switchBatchWorkflowView("tray");
+        }
+        updateWorkflowStepper();
+        closeCloudProcessesModal();
+        showAppNotification(`Processo "${d.titulo}" carregado da nuvem (${batchTrayItems.length} item(ns))!`, "success");
+      } catch (e) {
+        showAppNotification("Erro ao carregar processo: " + e.message, "error");
+      }
+    }
+
+    async function deleteCloudProcessById(procId) {
+      if (!procId || typeof firebase === "undefined" || !firebase.firestore) return;
+      if (!confirm("Excluir permanentemente este processo salvo da nuvem da OM?")) return;
+      try {
+        await firebase.firestore().collection("govtech_processos").doc(procId).delete();
+        showAppNotification("Processo removido da nuvem.", "info");
+        loadCloudProcessesList();
+      } catch (e) {
+        showAppNotification("Sem permissão ou erro ao excluir: " + e.message, "error");
+      }
     }
 
     async function loadAuditTrailData() {
@@ -9614,17 +10040,49 @@
 
         const integrity = data.integrity || {};
         const isValid = integrity.valid !== undefined ? Boolean(integrity.valid) : (data.is_valid !== undefined ? Boolean(data.is_valid) : true);
-        const entries = Array.isArray(data.entries) ? data.entries : (Array.isArray(data.trail) ? data.trail : []);
-        const totalBlocks = integrity.total_entries !== undefined ? integrity.total_entries : entries.length;
+        let entries = Array.isArray(data.entries) ? data.entries : (Array.isArray(data.trail) ? data.trail : []);
+        let fromCloudMirror = false;
+
+        // Se o disco efêmero do Render reiniciou (0 eventos locais), recupera automaticamente o espelho imutável do Firestore
+        if (entries.length === 0 && typeof firebase !== "undefined" && firebase.auth && firebase.firestore && firebase.auth().currentUser) {
+          try {
+            const snap = await firebase.firestore()
+              .collection("govtech_audit_trail")
+              .orderBy("created_at", "desc")
+              .limit(60)
+              .get();
+            if (!snap.empty) {
+              entries = snap.docs.map(doc => {
+                const d = doc.data() || {};
+                return {
+                  timestamp: d.client_timestamp_iso || (d.created_at && d.created_at.toDate ? d.created_at.toDate().toISOString() : new Date().toISOString()),
+                  user: d.actor_label || "Operador",
+                  action: d.event_type || "OPERACAO_SISTEMA",
+                  target_item: d.om_name || "OM",
+                  details: d.summary || "",
+                  legal_basis: d.details || "Lei nº 14.133/2021",
+                  sha256_hash: d.payload_hash || ("CLOUD-" + doc.id.slice(0, 10))
+                };
+              });
+              fromCloudMirror = true;
+            }
+          } catch (_) {}
+        }
+
+        const totalBlocks = fromCloudMirror ? entries.length : (integrity.total_entries !== undefined ? integrity.total_entries : entries.length);
 
         if (badgeBox && badgeTitle && badgeDesc) {
           if (isValid) {
             badgeBox.className = "p-4 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center justify-between flex-wrap gap-3";
             badgeTitle.className = "text-xs font-black uppercase text-emerald-950 block";
-            badgeTitle.textContent = "Cadeia Criptográfica Íntegra e Autêntica";
+            badgeTitle.textContent = fromCloudMirror
+              ? "Espelho Imutável na Nuvem (Firestore) Íntegro"
+              : "Cadeia Criptográfica Íntegra e Autêntica";
             badgeDesc.className = "text-[11px] text-emerald-800";
             badgeDesc.textContent = totalBlocks > 0
-              ? `Cadeia íntegra de ${totalBlocks} bloco(s) encadeado(s) em SHA-256. Nenhuma alteração espúria ou deleção detectada.`
+              ? (fromCloudMirror
+                  ? `Recuperado(s) ${totalBlocks} registro(s) imutável(is) do espelho permanente da OM na nuvem (Firestore).`
+                  : `Cadeia íntegra de ${totalBlocks} bloco(s) encadeado(s) em SHA-256. Nenhuma alteração espúria ou deleção detectada.`)
               : "Cadeia íntegra e pronta para registrar eventos criptografados desta sessão (pesquisas, auditorias e exportações).";
             if (badgeIcon) badgeIcon.textContent = "🛡️";
           } else {

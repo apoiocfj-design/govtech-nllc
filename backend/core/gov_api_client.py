@@ -793,6 +793,7 @@ class PriceResearchController:
         uf: Optional[str] = None,
         uasg: Optional[str] = None,
         allow_24m_fallback: bool = True,
+        apply_ipca: bool = False,
     ) -> Dict[str, Any]:
         """
         Fluxo ponta a ponta:
@@ -800,12 +801,14 @@ class PriceResearchController:
         2. Complementa com Módulo de Contratos (Inciso II) quando a amostra for reduzida (< 3).
         3. Se não houver cotações válidas em 12 meses e allow_24m_fallback=True, amplia automaticamente
            para janela excepcional de até 24 meses (separando em pasta distinta no ZIP).
-        4. Aplica o Motor de Saneamento Estatístico (IN 65/2021).
-        5. Devolve o relatório auditável completo em JSON pronto para o Frontend / PDF / ZIP.
+        4. Opcionalmente aplica atualização monetária pelo IPCA/IBGE (API BCB) para cotações > 12 meses.
+        5. Aplica o Motor de Saneamento Estatístico (IN 65/2021).
+        6. Devolve o relatório auditável completo em JSON pronto para o Frontend / PDF / ZIP.
         """
         cache_key = (
             f"{(item_type or 'MATERIAL').upper()}:{catalog_code}:"
-            f"{(target_supply_unit or '').upper()}:{months_back}:{uf or ''}:{uasg or ''}:fb{int(bool(allow_24m_fallback))}"
+            f"{(target_supply_unit or '').upper()}:{months_back}:{uf or ''}:{uasg or ''}:"
+            f"fb{int(bool(allow_24m_fallback))}:ipca{int(bool(apply_ipca))}"
         )
         cached = self._research_cache.get(cache_key)
         if cached is not None:
@@ -819,6 +822,7 @@ class PriceResearchController:
             uf,
             uasg,
             allow_24m_fallback=allow_24m_fallback,
+            apply_ipca=apply_ipca,
         )
         if result.get("status") in ("SUCCESS", "NO_DATA"):
             self._research_cache.set(cache_key, result)
@@ -881,6 +885,7 @@ class PriceResearchController:
         uf: Optional[str] = None,
         uasg: Optional[str] = None,
         allow_24m_fallback: bool = True,
+        apply_ipca: bool = False,
     ) -> Dict[str, Any]:
         effective_months = max(1, min(int(months_back or 12), 48))
         used_extended = effective_months > 12
@@ -921,6 +926,17 @@ class PriceResearchController:
                 "message": f"Sem compras homologadas nos últimos {effective_months} meses — pesquisa sem convergência.",
             }
 
+        ipca_info: Optional[Dict[str, Any]] = None
+        if apply_ipca and effective_months > 12:
+            try:
+                try:
+                    from core.ipca_updater import apply_ipca_to_raw_quotes
+                except ImportError:
+                    from ipca_updater import apply_ipca_to_raw_quotes
+                ipca_info = apply_ipca_to_raw_quotes(raw_quotes, only_older_than_12m=True)
+            except Exception as exc_ipca:
+                logger.warning(f"Falha ao aplicar IPCA em {catalog_code}: {exc_ipca}")
+
         try:
             report: IN65ResearchReport = self.stat_engine.process_quotes(
                 catmat_code=catalog_code,
@@ -945,6 +961,10 @@ class PriceResearchController:
             report.fallback_24m_note = temporal_val["caveat_text"]
             report.legal_methodology_justification = (
                 f"{report.legal_methodology_justification} {temporal_val['caveat_text']}"
+            )
+        if ipca_info and ipca_info.get("applied") and ipca_info.get("legal_note"):
+            report.legal_methodology_justification = (
+                f"{report.legal_methodology_justification} {ipca_info['legal_note']}"
             )
 
         # Consulta Atas de Registro de Preços (SRP) vigentes (Art. 86 da Lei 14.133/2021)
@@ -1032,6 +1052,8 @@ class PriceResearchController:
 
         rep_dict = report.to_dict()
         rep_dict["item_type"] = item_type
+        if ipca_info:
+            rep_dict["ipca_correction"] = ipca_info
         return {
             "status": "SUCCESS",
             "api_source": "Compras.gov.br OAS 3.1 + PNCP Link Resolver",
