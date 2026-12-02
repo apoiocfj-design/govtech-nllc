@@ -159,6 +159,7 @@ def _normalize_window_months(raw_months: int) -> int:
 
 def _extract_pages_and_hyperlinks_single_pass(
     pdf: pdfplumber.PDF,
+    progress_cb=None,
 ) -> Tuple[str, List[str], Dict[str, Dict[str, str]]]:
     """
     Percorre todas as páginas do PDF em UMA ÚNICA PASSAGEM, extraindo texto,
@@ -170,6 +171,7 @@ def _extract_pages_and_hyperlinks_single_pass(
     last_seen_key: Optional[str] = None
     pages_text: List[str] = []
     first_page_text = ""
+    total_pages = len(pdf.pages)
 
     def _register(chave: str, uri: str) -> None:
         if not chave or not uri:
@@ -188,13 +190,15 @@ def _extract_pages_and_hyperlinks_single_pass(
 
     for idx_p, page in enumerate(pdf.pages):
         try:
+            if progress_cb is not None and (idx_p == 0 or (idx_p + 1) % 2 == 0 or (idx_p + 1) == total_pages):
+                progress_cb(idx_p + 1, max(1, total_pages + 2), f"Lendo página {idx_p + 1} de {total_pages} do PDF oficial...")
             raw_txt = page.extract_text() or ""
             if idx_p == 0:
                 first_page_text = raw_txt
             pages_text.append(_clean_page_text(raw_txt))
 
             links = page.hyperlinks or []
-            words = page.extract_words(use_text_flow=False) or [] if links or idx_p > 0 else []
+            words = page.extract_words(use_text_flow=False) or [] if links else []
             key_positions: List[Tuple[float, str]] = []
             if links:
                 for w in words:
@@ -768,6 +772,7 @@ def _build_sanitized_report(
 def parse_gov_price_research_pdf(
     pdf_bytes: bytes,
     apply_sanitization: bool = True,
+    progress_cb=None,
 ) -> Dict[str, Any]:
     """
     Ponto de entrada principal: lê bytes de um PDF oficial "Relatório Detalhado"
@@ -779,7 +784,11 @@ def parse_gov_price_research_pdf(
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         if not pdf.pages:
             raise ValueError("O arquivo PDF não contém páginas legíveis.")
-        first_page_text, pages_text, key_to_url = _extract_pages_and_hyperlinks_single_pass(pdf)
+        first_page_text, pages_text, key_to_url = _extract_pages_and_hyperlinks_single_pass(
+            pdf, progress_cb=progress_cb
+        )
+        if progress_cb is not None:
+            progress_cb(len(pdf.pages) + 1, max(1, len(pdf.pages) + 2), "Extraindo itens, cotações e aplicando estatística IN 65/2021...")
         if "Relatório de pesquisa de preço" not in first_page_text and "Itens cotados" not in first_page_text:
             raise ValueError(
                 "O PDF enviado não parece ser um 'Relatório de pesquisa de preço — Relatório Detalhado' "

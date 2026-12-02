@@ -1559,6 +1559,70 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 self._send_json(500, {"error": f"Falha ao gerar minuta DFD/TR: {exc}"})
             return
 
+        # 0.011B-ASYNC Fila Assíncrona para Importação de PDF Compras.gov.br (Zero Timeout/NetworkError mesmo em PDFs de 50-300 páginas!)
+        if parsed.path == "/api/v1/jobs/import-gov-pdf":
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                b64_content = str(data.get("file_base64") or "").strip()
+                data["file_base64"] = ""
+                if not b64_content:
+                    self._send_json(400, {"error": "Envie o arquivo PDF do Relatório Detalhado do Compras.gov.br."})
+                    return
+                if "," in b64_content and b64_content.lower().startswith("data:"):
+                    b64_content = b64_content.split(",", 1)[1]
+                pdf_bytes = base64.b64decode(b64_content)
+                del b64_content
+                apply_sanitization = bool(data.get("apply_sanitization", True))
+                filename = str(data.get("filename") or "pesquisa_compras_gov.pdf").strip()
+                user_label = str(data.get("user") or "OPERADOR DO SISTEMA")
+                client_ip = self.client_address[0] if self.client_address else "127.0.0.1"
+
+                def _gov_pdf_job_worker(progress_cb):
+                    result = parse_gov_price_research_pdf(
+                        pdf_bytes=pdf_bytes,
+                        apply_sanitization=apply_sanitization,
+                        progress_cb=progress_cb,
+                    )
+                    result["filename"] = filename
+                    try:
+                        result["gov_pdf_token"] = batch_job_manager.store_temp_blob(pdf_bytes, filename=filename)
+                    except Exception:
+                        result["gov_pdf_token"] = ""
+                    try:
+                        meta = result.get("metadata") or {}
+                        audit_trail_manager.record_event(
+                            user=user_label,
+                            action="IMPORTACAO_PESQUISA_GOV_PDF",
+                            target_item=f"Pesquisa {meta.get('numero_pesquisa') or filename} ({result.get('total_items', 0)} itens)",
+                            details={
+                                "filename": filename,
+                                "numero_pesquisa": meta.get("numero_pesquisa"),
+                                "uasg": meta.get("uasg"),
+                                "apply_sanitization": apply_sanitization,
+                                "total_items": result.get("total_items", 0),
+                                "total_quotes_extracted": meta.get("total_quotes_extracted", 0),
+                                "total_lote": result.get("total_lote", 0.0),
+                            },
+                            legal_basis="Art. 5º, I e Art. 6º da IN SEGES/ME nº 65/2021 (Relatório Oficial Compras.gov.br)",
+                            ip_address=client_ip,
+                        )
+                    except Exception:
+                        pass
+                    return result
+
+                job_status = batch_job_manager.submit_json_job(
+                    kind="import_gov_pdf",
+                    total_items=1,
+                    worker_fn=_gov_pdf_job_worker,
+                )
+                self._send_json(202, job_status)
+            except RuntimeError as cap_exc:
+                self._send_json(429, {"error": str(cap_exc)})
+            except Exception as exc:
+                self._send_json(500, {"status": "ERROR", "error": f"Falha ao iniciar importação do PDF: {exc}"})
+            return
+
         # 0.011B Importar Pesquisa de Preços Oficial do Compras.gov.br (.PDF Relatório Detalhado) sem consultar APIs externas
         if parsed.path == "/api/v1/prices/import-gov-pdf":
             try:

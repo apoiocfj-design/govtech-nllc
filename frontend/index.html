@@ -8087,21 +8087,75 @@
         });
 
         const operatorName = (typeof getAuditOperatorLabel === "function" ? getAuditOperatorLabel() : null) || "OPERADOR DO SISTEMA";
-        const resp = await fetch("/api/v1/prices/import-gov-pdf", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            filename: file.name,
-            file_base64: base64Data,
-            apply_sanitization: applySanitization,
-            user: operatorName,
-          }),
+        const payloadBody = JSON.stringify({
+          filename: file.name,
+          file_base64: base64Data,
+          apply_sanitization: applySanitization,
+          user: operatorName,
         });
-        const data = await resp.json().catch(() => ({}));
+
+        let data = null;
+        let usedAsync = false;
+
+        // 1. Tenta fila assíncrona (zero timeout/NetworkError mesmo em PDFs extensos de 50-300 páginas)
+        try {
+          let jobStart = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              jobStart = await fetch("/api/v1/jobs/import-gov-pdf", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: payloadBody,
+              });
+              if (jobStart.status === 202 || jobStart.status === 400 || jobStart.status === 404) break;
+            } catch (netErr) {
+              if (attempt === 1) throw netErr;
+              await new Promise(r => setTimeout(r, 1500));
+            }
+          }
+          if (jobStart && jobStart.status === 202) {
+            const jobInfo = await jobStart.json();
+            const jobId = jobInfo.job_id;
+            usedAsync = true;
+            while (true) {
+              await new Promise(r => setTimeout(r, 700));
+              const stResp = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}/status`, { cache: "no-store" });
+              if (!stResp.ok) throw new Error(`Falha ao consultar status da importação (${stResp.status})`);
+              const st = await stResp.json();
+              updateCountdownRealProgress(st.percent || 0, st.stage || "Processando PDF do Compras.gov.br...", st.elapsed_sec);
+              if (st.status === "done") {
+                const resResp = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}/result`, { cache: "no-store" });
+                if (!resResp.ok) throw new Error(`Falha ao obter resultado da importação (${resResp.status})`);
+                data = await resResp.json();
+                break;
+              }
+              if (st.status === "error") {
+                throw new Error(st.error || "Erro ao processar o PDF do Compras.gov.br.");
+              }
+            }
+          }
+        } catch (asyncErr) {
+          if (usedAsync) throw asyncErr;
+        }
+
+        // 2. Fallback síncrono (caso o servidor ainda esteja em versão anterior)
+        if (!data) {
+          const resp = await fetch("/api/v1/prices/import-gov-pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payloadBody,
+          });
+          data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            hideCountdownProgress(false);
+            showAppNotification(data.error || "Não foi possível importar o PDF do Compras.gov.br.", "error");
+            return;
+          }
+        }
         hideCountdownProgress(false);
 
-        if (!resp.ok || data.status !== "SUCCESS") {
-          showAppNotification(data.error || "Não foi possível importar o PDF do Compras.gov.br.", "error");
+        if (!data || data.status !== "SUCCESS") {
+          showAppNotification((data && data.error) || "Não foi possível importar o PDF do Compras.gov.br.", "error");
           return;
         }
 
