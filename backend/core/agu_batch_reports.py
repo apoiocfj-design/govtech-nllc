@@ -1590,7 +1590,7 @@ def build_consolidated_suppliers_dossier_docx_bytes(
     reg_count = 0
     irreg_count = 0
     for s_idx, (clean_cnpj, info) in enumerate(list(unique_suppliers.items())[:500], start=1):
-        comp = check_supplier_full_compliance(clean_cnpj, info["name"])
+        comp = check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
         cert_map = {c.get("id"): c for c in (comp.get("dossie_certidoes") or [])}
         sanctions_ok = "NADA CONSTA" if not comp.get("has_sanctions") else "IMPEDIDO"
         is_ok = bool(comp.get("is_eligible"))

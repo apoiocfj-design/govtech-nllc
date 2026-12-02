@@ -73,13 +73,22 @@ BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 # 0. SESSÃO DE ARQUIVOS ORIGINAIS EM DISCO (TTL 60 MIN)
 # ==============================================================================
 class DocumentSessionStore:
-    """Armazena os bytes originais do arquivo enviado em disco temporário com TTL."""
+    """Armazena os bytes originais e a estrutura AST em disco temporário com TTL (O(1) RAM)."""
 
-    def __init__(self, ttl_seconds: int = 3600, max_sessions: int = 40):
+    def __init__(self, ttl_seconds: int = 2400, max_sessions: int = 12):
         self._lock = threading.Lock()
         self._sessions: Dict[str, Dict[str, Any]] = {}
         self._ttl = ttl_seconds
         self._max_sessions = max_sessions
+
+    def _safe_remove(self, p: Optional[str]) -> None:
+        if not p:
+            return
+        try:
+            if os.path.exists(p):
+                os.remove(p)
+        except OSError:
+            pass
 
     def _cleanup_locked(self) -> None:
         now = time.time()
@@ -96,12 +105,9 @@ class DocumentSessionStore:
 
         for sid in expired:
             meta = self._sessions.pop(sid, None)
-            if meta and meta.get("file_path"):
-                try:
-                    if os.path.exists(meta["file_path"]):
-                        os.remove(meta["file_path"])
-                except OSError:
-                    pass
+            if meta:
+                self._safe_remove(meta.get("file_path"))
+                self._safe_remove(meta.get("struct_path"))
 
     def save(self, original_bytes: bytes, filename: str, original_format: str, doc_structure: Dict[str, Any]) -> str:
         sid = f"doc_{uuid.uuid4().hex[:16]}"
@@ -110,14 +116,18 @@ class DocumentSessionStore:
         with os.fdopen(fd, "wb") as f:
             f.write(original_bytes)
 
+        fd_s, struct_path = tempfile.mkstemp(prefix="govtech_doc_ast_", suffix=".json")
+        with os.fdopen(fd_s, "w", encoding="utf-8") as fs:
+            json.dump(doc_structure, fs, ensure_ascii=False, separators=(",", ":"))
+
         now = time.time()
         with self._lock:
             self._cleanup_locked()
             self._sessions[sid] = {
                 "file_path": tmp_path,
+                "struct_path": struct_path,
                 "filename": filename,
                 "original_format": original_format.lower(),
-                "doc_structure": copy.deepcopy(doc_structure),
                 "created_at": now,
                 "updated_at": now,
             }
@@ -131,16 +141,35 @@ class DocumentSessionStore:
             if not meta:
                 return None
             meta["updated_at"] = time.time()
-            raw_bytes = None
-            if meta.get("file_path") and os.path.exists(meta["file_path"]):
-                with open(meta["file_path"], "rb") as f:
+            fpath = meta.get("file_path")
+            spath = meta.get("struct_path")
+            fname = meta["filename"]
+            ofmt = meta["original_format"]
+
+        raw_bytes = None
+        if fpath and os.path.exists(fpath):
+            try:
+                with open(fpath, "rb") as f:
                     raw_bytes = f.read()
-            return {
-                "original_bytes": raw_bytes,
-                "filename": meta["filename"],
-                "original_format": meta["original_format"],
-                "doc_structure": copy.deepcopy(meta["doc_structure"]),
-            }
+            except OSError:
+                raw_bytes = None
+
+        doc_struct: Dict[str, Any] = {}
+        if spath and os.path.exists(spath):
+            try:
+                with open(spath, "r", encoding="utf-8") as fs:
+                    doc_struct = json.load(fs)
+            except Exception:
+                doc_struct = {}
+        if not doc_struct:
+            return None
+
+        return {
+            "original_bytes": raw_bytes,
+            "filename": fname,
+            "original_format": ofmt,
+            "doc_structure": doc_struct,
+        }
 
 
 document_session_store = DocumentSessionStore()
@@ -364,6 +393,10 @@ class DocumentLayoutParser:
                 page_items.sort(key=lambda x: x[1])
                 for it in page_items:
                     raw_page_items.append((pno + 1, it[0], it[2]))
+                try:
+                    page.flush_cache()
+                except Exception:
+                    pass
 
         # Calcula margens reais inferidas
         pw_total = doc_structure["page_layout"]["width_pt"]

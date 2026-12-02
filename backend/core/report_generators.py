@@ -113,7 +113,7 @@ def _get_pil_font(size: int, bold: bool = False):
         return PILImageFont.load_default()
 
 
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=512)
 def generate_qr_code_bytes(url: str, box_size: int = 4, border: int = 1) -> bytes:
     """Gera e cacheia bytes JPEG de um QR Code nítido (zero overhead PNG no ReportLab + cache LRU)."""
     if not url or not str(url).startswith("http"):
@@ -162,7 +162,21 @@ def add_docx_hyperlink(paragraph, url: str, text: str, color: str = "1D4ED8", un
     paragraph._p.append(hyperlink)
     return hyperlink
 
-_INFOGRAPHIC_CACHE: Dict[tuple, bytes] = {}
+try:
+    from core.ttl_cache import BoundedTTLCache
+except ImportError:
+    from ttl_cache import BoundedTTLCache
+from xml.sax.saxutils import escape as _rl_xml_escape
+
+
+def _x(val: Any) -> str:
+    """Escapa texto dinâmico (&, <, >) para uso seguro dentro de ReportLab Paragraph()."""
+    if val is None:
+        return ""
+    return _rl_xml_escape(str(val))
+
+
+_INFOGRAPHIC_CACHE = BoundedTTLCache(maxsize=32, ttl_seconds=900, copy_values=False)
 
 
 def generate_statistical_infographic(
@@ -380,11 +394,20 @@ def generate_statistical_infographic(
     draw.text((756, 435), "REGRA DA MEDIANA SANEADA (CV > 25%):", font=f_bold, fill="#92400e")
     draw.text((756, 458), "Série heterogênea (Art. 6º IN 65/2021): mediana neutraliza distorções.", font=f_lbl, fill=c_text_dark)
 
-    adopted_is_med = "MEDIANA" in adopted_param.upper()
-    bg_dec = "#fef3c7" if adopted_is_med else "#dcfce7"
-    border_dec = c_gold if adopted_is_med else c_green
+    ap_up = str(adopted_param or "").upper()
+    adopted_is_min = "MENOR" in ap_up
+    adopted_is_med = "MEDIANA" in ap_up
+    if adopted_is_min:
+        adopted_val = v_min
+        bg_dec, border_dec = "#e0f2fe", c_steel
+    elif adopted_is_med:
+        adopted_val = median_val
+        bg_dec, border_dec = "#fef3c7", c_gold
+    else:
+        adopted_val = mean_val
+        bg_dec, border_dec = "#dcfce7", c_green
     draw.rounded_rectangle([(740, 505), (1345, 550)], radius=6, fill=bg_dec, outline=border_dec, width=2)
-    dec_text = f"DECISÃO ADOTADA: {adopted_param} (R$ {median_val if adopted_is_med else mean_val:.2f}) — CV: {cv_percent:.2f}%"
+    dec_text = f"DECISÃO ADOTADA: {adopted_param} (R$ {adopted_val:.2f}) — CV: {cv_percent:.2f}%"
     draw.text((754, 519), dec_text, font=f_bold, fill=c_navy)
 
     buf = io.BytesIO()
@@ -393,9 +416,7 @@ def generate_statistical_infographic(
     else:
         img.save(buf, format="PNG", dpi=(300, 300), compress_level=1)
     img_bytes = buf.getvalue()
-    if len(_INFOGRAPHIC_CACHE) >= 128:
-        _INFOGRAPHIC_CACHE.clear()
-    _INFOGRAPHIC_CACHE[cache_key] = img_bytes
+    _INFOGRAPHIC_CACHE.set(cache_key, img_bytes)
     return img_bytes
 
 
@@ -1036,9 +1057,9 @@ def build_in65_pdf_bytes(
     story.append(Spacer(1, 1.5 * mm))
 
     item_table_data = [
-        [Paragraph("Código do Catálogo:", st_cell_bold_right), Paragraph(str(item_code), st_cell_txt)],
-        [Paragraph("Descrição do Objeto:", st_cell_bold_right), Paragraph(item_desc, st_cell_txt)],
-        [Paragraph("Unidade & Quantidade:", st_cell_bold_right), Paragraph(f"{unit_str} | Quantidade solicitada: {quantity}", st_cell_txt)],
+        [Paragraph("Código do Catálogo:", st_cell_bold_right), Paragraph(_x(item_code), st_cell_txt)],
+        [Paragraph("Descrição do Objeto:", st_cell_bold_right), Paragraph(_x(item_desc), st_cell_txt)],
+        [Paragraph("Unidade &amp; Quantidade:", st_cell_bold_right), Paragraph(f"{_x(unit_str)} | Quantidade solicitada: {_x(quantity)}", st_cell_txt)],
         [Paragraph("Preço Unit. Homologável:", st_cell_bold_right), Paragraph(_format_brl(unit_price), st_cell_bold)],
         [Paragraph("Valor Total Estimado:", st_cell_bold_right), Paragraph(f"<b>{_format_brl(total_price)}</b>", st_cell_bold)],
     ]
@@ -1073,30 +1094,6 @@ def build_in65_pdf_bytes(
     ]
 
     for idx, q in enumerate(valid_quotes[:7]):
-        q_url = q.get("pncp_or_compras_uri") or ""
-        if not q_url or "?q=" in q_url or "/editais" not in q_url:
-            key = q.get("purchase_key") or (str(q.get("id_compra_item", ""))[:17] if len(str(q.get("id_compra_item", ""))) >= 17 else "")
-            if not key or len(key) < 16:
-                id_item = str(q.get("id_compra_item", ""))
-                id_compra = str(q.get("id_compra", ""))
-                try:
-                    from gov_api_client import GovProcurementAPIClient
-                    key, _ = GovProcurementAPIClient.parse_comprasnet_key_and_number(id_item, id_compra)
-                except Exception:
-                    pass
-            if key:
-                if len(key) == 16:
-                    key = "0" + key
-                try:
-                    from pncp_extractor import resolve_pncp_webpage_url
-                    lit = resolve_pncp_webpage_url(key)
-                    if lit:
-                        q_url = lit
-                except Exception:
-                    pass
-        if not q_url:
-            q_url = f"https://pncp.gov.br/app/editais?q={q.get('buyer_uasg', '')}" if q.get("buyer_uasg") else "https://pncp.gov.br/app/editais"
-        
         q_url = str(q.get("pncp_or_compras_uri") or "").strip()
         if ("?q=" in q_url or not q_url):
             cnet = str(q.get("comprasnet_uri") or "").strip()
@@ -1109,13 +1106,13 @@ def build_in65_pdf_bytes(
             q_url = cnet or "https://pncp.gov.br/app/editais"
         qr_buf = io.BytesIO(generate_qr_code_bytes(q_url, box_size=3, border=1))
         rl_qr = RLImage(qr_buf, width=1.5 * cm, height=1.5 * cm)
-        p_link = Paragraph(f"<font color='#0284c7' size='7'><u><a href='{q_url}'><b>Ver no PNCP</b></a></u></font>", st_cell_txt_center)
+        p_link = Paragraph(f"<font color='#0284c7' size='7'><u><a href='{_x(q_url)}'><b>Ver no PNCP</b></a></u></font>", st_cell_txt_center)
 
         quotes_data.append([
             Paragraph(f"{idx+1:02d}", st_cell_txt_center),
-            Paragraph(f"UASG {q.get('buyer_uasg', '')} ({q.get('buyer_uf', '')})<br/>{q.get('buyer_org_name', '')[:25]}", st_cell_txt),
-            Paragraph(f"{q.get('purchase_number_year', '')}<br/>{q.get('purchase_date', '')}", st_cell_txt_center),
-            Paragraph(f"{q.get('supplier_name', '')[:35]}<br/>CNPJ: {q.get('supplier_cnpj', '')}", st_cell_txt),
+            Paragraph(f"UASG {_x(q.get('buyer_uasg', ''))} ({_x(q.get('buyer_uf', ''))})<br/>{_x(str(q.get('buyer_org_name', ''))[:25])}", st_cell_txt),
+            Paragraph(f"{_x(q.get('purchase_number_year', ''))}<br/>{_x(q.get('purchase_date', ''))}", st_cell_txt_center),
+            Paragraph(f"{_x(str(q.get('supplier_name', ''))[:35])}<br/>CNPJ: {_x(q.get('supplier_cnpj', ''))}", st_cell_txt),
             Paragraph(_format_brl(float(q.get("unit_price", 0.0))), st_cell_bold_right),
             [rl_qr, p_link],
         ])
@@ -1697,9 +1694,9 @@ def build_in65_justificativa_pdf_bytes(
     story.append(Spacer(1, 1 * mm))
 
     item_table_data = [
-        [Paragraph("Código do Catálogo:", st_cell_bold_right), Paragraph(str(item_code), st_cell_txt)],
-        [Paragraph("Descrição do Objeto:", st_cell_bold_right), Paragraph(item_desc, st_cell_txt)],
-        [Paragraph("Quantidade Solicitada:", st_cell_bold_right), Paragraph(f"{quantity} {unit_str}", st_cell_txt)],
+        [Paragraph("Código do Catálogo:", st_cell_bold_right), Paragraph(_x(item_code), st_cell_txt)],
+        [Paragraph("Descrição do Objeto:", st_cell_bold_right), Paragraph(_x(item_desc), st_cell_txt)],
+        [Paragraph("Quantidade Solicitada:", st_cell_bold_right), Paragraph(f"{_x(quantity)} {_x(unit_str)}", st_cell_txt)],
         [Paragraph("Preço Unit. Estimado:", st_cell_bold_right), Paragraph(_format_brl(unit_price), st_cell_bold)],
         [Paragraph("Valor Total Estimado:", st_cell_bold_right), Paragraph(f"<b>{_format_brl(total_price)}</b>", st_cell_bold)],
     ]
@@ -1734,9 +1731,9 @@ def build_in65_justificativa_pdf_bytes(
     for idx, q in enumerate(valid_quotes):
         quotes_data.append([
             Paragraph(f"{idx+1:02d}", st_cell_txt_center),
-            Paragraph(f"UASG {q.get('buyer_uasg', '')} ({q.get('buyer_uf', '')})<br/>{q.get('buyer_org_name', '')[:25]}", st_cell_txt),
-            Paragraph(f"{q.get('purchase_number_year', '')}<br/>{q.get('purchase_date', '')}", st_cell_txt_center),
-            Paragraph(f"{q.get('supplier_name', '')[:35]}<br/>CNPJ: {q.get('supplier_cnpj', '')}", st_cell_txt),
+            Paragraph(f"UASG {_x(q.get('buyer_uasg', ''))} ({_x(q.get('buyer_uf', ''))})<br/>{_x(str(q.get('buyer_org_name', ''))[:25])}", st_cell_txt),
+            Paragraph(f"{_x(q.get('purchase_number_year', ''))}<br/>{_x(q.get('purchase_date', ''))}", st_cell_txt_center),
+            Paragraph(f"{_x(str(q.get('supplier_name', ''))[:35])}<br/>CNPJ: {_x(q.get('supplier_cnpj', ''))}", st_cell_txt),
             Paragraph(_format_brl(float(q.get("unit_price", 0.0))), st_cell_bold_right),
         ])
 
@@ -1814,6 +1811,174 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 import zipfile
 
+def _format_window_short_label(item: Dict[str, Any], is_24m_flag: bool) -> str:
+    rep = item.get("report") or {}
+    w_m = int(rep.get("search_window_months") or item.get("search_window_months") or (24 if is_24m_flag else 12))
+    if w_m <= 12 and not is_24m_flag:
+        return "≤ 12M (IN 65)"
+    if w_m <= 24:
+        return "13-24M (Excep.)"
+    if w_m <= 36:
+        return "25-36M (Excep.)"
+    return "37-48M (Excep.)"
+
+
+def _build_consolidated_in65_excel_streaming_bytes(
+    items_results: list,
+    uasg_name: str,
+    is_item_extended_24m,
+    resolve_item_category,
+    _categorize_purge_reason,
+) -> bytes:
+    """
+    Modo Streaming O(1) RAM (`write_only=True`) acionado automaticamente para lotes
+    grandes/extremos (> 45 itens ou > 1.800 cotações totais), evitando OOM em 512 MB.
+    """
+    from openpyxl.cell import WriteOnlyCell
+
+    wb = openpyxl.Workbook(write_only=True)
+    ws_resumo = wb.create_sheet("Resumo Geral do Lote")
+    ws_all = wb.create_sheet("Mapa Geral - Todas Cotações")
+    ws_exp = wb.create_sheet("Expurgos e Inconsistências")
+    ws_cat = wb.create_sheet("Resumo por Categoria")
+
+    hdr_fill = PatternFill("solid", fgColor="1E2D3D")
+    hdr_red = PatternFill("solid", fgColor="7F1D1D")
+    hdr_font = Font(bold=True, size=9.5, color="FFFFFF")
+    brl = "R$ #,##0.00"
+
+    def _safe_v(v):
+        if isinstance(v, str) and v and v[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return f"'{v}"
+        return v
+
+    def _hdr_row(ws, cols, fill=hdr_fill):
+        cells = []
+        for h in cols:
+            c = WriteOnlyCell(ws, value=h)
+            c.font = hdr_font
+            c.fill = fill
+            cells.append(c)
+        ws.append(cells)
+
+    ws_resumo.append([f"{uasg_name.upper()} — MAPA COMPARATIVO GERAL CONSOLIDADO DE PREÇOS (IN SEGES/ME Nº 65/2021)"])
+    _hdr_row(ws_resumo, [
+        "ITEM", "CATMAT/CATSER", "CATEGORIA / CLASSE CNBS", "DESCRIÇÃO DO OBJETO",
+        "JANELA", "UNID.", "QTDE", "COTAÇÕES VÁL.", "MÉDIA SANEADA",
+        "MEDIANA SANEADA", "CV %", "MÉTODO", "PREÇO UNIT. EST.", "PREÇO TOTAL EST.",
+    ])
+
+    ws_all.append([f"{uasg_name.upper()} — MAPA GERAL (TODAS AS EMPRESAS E COTAÇÕES DO LOTE)"])
+    _hdr_row(ws_all, [
+        "ITEM", "CATMAT/CATSER", "CATEGORIA / CLASSE", "DESCRIÇÃO DO ITEM",
+        "JANELA", "STATUS", "CARACTERIZAÇÃO / MOTIVO", "FONTE / INCISO",
+        "FORNECEDOR (RAZÃO SOCIAL)", "CNPJ", "MARCA", "UASG",
+        "ÓRGÃO COMPRADOR", "ESFERA", "UF", "MODALIDADE / FORMA",
+        "ID CONTRATAÇÃO PNCP / COMPRA", "DATA COMPRA", "UNID. / CAP.", "PREÇO UNITÁRIO (R$)",
+        "LINK DIRETO PNCP / COMPRAS.GOV.BR", "LINK COMPRAS.GOV.BR (ACOMPANHAMENTO)",
+    ])
+
+    ws_exp.append(["DEMONSTRATIVO DE PREÇOS DESCONSIDERADOS (NOTA TÉCNICA AGU — ITEM 4.2)"])
+    _hdr_row(ws_exp, ["ITEM", "CÓDIGO", "FONTE / ÓRGÃO / COMPRA", "FORNECEDOR / CNPJ", "PREÇO (R$)", "CARACTERIZAÇÃO", "JUSTIFICATIVA TÉCNICA (IN 65/2021)"], fill=hdr_red)
+
+    ws_cat.append(["RESUMO CONSOLIDADO POR CATEGORIA / CLASSE CNBS E JANELA TEMPORAL"])
+    _hdr_row(ws_cat, ["CATEGORIA / CLASSE CNBS", "QTD. ITENS", "ITENS ATÉ 12M", "ITENS > 12M", "SUBTOTAL ESTIMADO (R$)"])
+
+    total_geral_lote = 0.0
+    cat_agg: Dict[str, Dict[str, Any]] = {}
+
+    for idx, item in enumerate(items_results, start=1):
+        rep = item.get("report") or {}
+        qty = float(item.get("qty", 1) or 1)
+        sm = rep.get("sanitized_metrics") or {}
+        unit_est = float(rep.get("final_estimated_unit_price") or 0.0)
+        item_total = qty * unit_est
+        total_geral_lote += item_total
+        code = str(rep.get("catmat_catser_code") or item.get("code") or "—")
+        desc = str(rep.get("item_description") or item.get("desc") or "Item")
+        unit = str(rep.get("target_supply_unit") or item.get("unit") or "UN")
+        _, cat_name = resolve_item_category(item)
+        is_ext = is_item_extended_24m(item)
+        janela_lbl = _format_window_short_label(item, is_ext)
+        valid_q = rep.get("valid_quotes") or []
+        purged_q = rep.get("purged_quotes") or []
+        cv_val = float(sm.get("cv_percent") or 0.0)
+        metodo = str(rep.get("adopted_parameter") or rep.get("final_metric_used") or ("MEDIA" if rep.get("is_homogeneous") else "MEDIANA"))
+
+        if cat_name not in cat_agg:
+            cat_agg[cat_name] = {"count": 0, "c12": 0, "c24": 0, "total": 0.0}
+        cat_agg[cat_name]["count"] += 1
+        cat_agg[cat_name]["total"] += item_total
+        if is_ext:
+            cat_agg[cat_name]["c24"] += 1
+        else:
+            cat_agg[cat_name]["c12"] += 1
+
+        c_ue = WriteOnlyCell(ws_resumo, value=unit_est)
+        c_ue.number_format = brl
+        c_it = WriteOnlyCell(ws_resumo, value=item_total)
+        c_it.number_format = brl
+        ws_resumo.append([
+            idx, code, _safe_v(cat_name[:45]), _safe_v(desc[:120]), janela_lbl, unit, qty,
+            len(valid_q), float(sm.get("mean") or unit_est), float(sm.get("median") or unit_est),
+            cv_val, metodo, c_ue, c_it,
+        ])
+
+        for is_val, q in ([(True, x) for x in valid_q] + [(False, x) for x in purged_q]):
+            st_text = "COMPÕE" if is_val else "EXPURGADA"
+            motivo = "Validada na amostra (IN 65/2021)" if is_val else str(q.get("purge_justification") or _categorize_purge_reason(q))
+            carac = "Válida" if is_val else _categorize_purge_reason(q)
+            src = str(q.get("source_inciso") or "Inciso I - Compras.gov.br")
+            forn = str(q.get("supplier_name") or "—")
+            cnpj = str(q.get("supplier_cnpj") or "—")
+            marca = str(q.get("brand") or "—")
+            uasg_q = str(q.get("buyer_uasg") or "—")
+            org_q = str(q.get("buyer_org_name") or q.get("nome_uasg") or "—")
+            esfera_q = str(q.get("esfera") or "—")
+            uf_q = str(q.get("buyer_uf") or "—")
+            mod_q = str(q.get("forma_compra") or "—")
+            pkey_q = re.sub(r"\D", "", str(q.get("purchase_key") or ""))
+            if len(pkey_q) == 16:
+                pkey_q = "0" + pkey_q
+            id_cmp = str(q.get("pncp_control_number") or q.get("purchase_number_year") or pkey_q or q.get("id_compra_item") or "—")
+            dt_q = str(q.get("purchase_date") or "—")[:10]
+            u_cap = str(q.get("supply_unit") or unit)
+            q_price = float(q.get("unit_price") or 0.0)
+            compras_direct_q = str(q.get("comprasnet_uri") or "").strip()
+            if not compras_direct_q and len(pkey_q) >= 17:
+                compras_direct_q = f"https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/compras/acompanhamento-compra?compra={pkey_q[:17]}"
+            uri = str(q.get("pncp_or_compras_uri") or "").strip() or compras_direct_q
+
+            cp = WriteOnlyCell(ws_all, value=q_price)
+            cp.number_format = brl
+            ws_all.append([
+                idx, code, _safe_v(cat_name[:40]), _safe_v(desc[:85]), janela_lbl, st_text,
+                _safe_v(carac if not is_val else "Compõe cesta"), _safe_v(src), _safe_v(forn[:65]), cnpj,
+                _safe_v(marca[:30]), uasg_q, _safe_v(org_q[:60]), esfera_q, uf_q, _safe_v(mod_q[:32]),
+                _safe_v(id_cmp), dt_q, u_cap, cp, uri or "—", compras_direct_q or "—",
+            ])
+            if not is_val:
+                cep = WriteOnlyCell(ws_exp, value=q_price)
+                cep.number_format = brl
+                ws_exp.append([
+                    idx, code, _safe_v(f"{src} | UASG {uasg_q} ({org_q[:40]}) | {id_cmp}"),
+                    _safe_v(f"{forn[:45]} ({cnpj})"), cep, _safe_v(carac), _safe_v(motivo[:180]),
+                ])
+
+    c_gt = WriteOnlyCell(ws_resumo, value=total_geral_lote)
+    c_gt.number_format = brl
+    ws_resumo.append(["", "", "", f"VALOR TOTAL ESTIMADO DO LOTE ({len(items_results)} ITENS):", "", "", "", "", "", "", "", "", "", c_gt])
+
+    for cname, cinfo in sorted(cat_agg.items()):
+        ct = WriteOnlyCell(ws_cat, value=cinfo["total"])
+        ct.number_format = brl
+        ws_cat.append([_safe_v(cname), cinfo["count"], cinfo["c12"], cinfo["c24"], ct])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def build_consolidated_in65_excel_bytes(
     items_results: list,
     uasg_name: str = "MARINHA DO BRASIL",
@@ -1842,6 +2007,19 @@ def build_consolidated_in65_excel_bytes(
             is_item_extended_24m,
             resolve_item_category,
             _categorize_purge_reason,
+        )
+
+    total_quotes_est = sum(
+        len(((it.get("report") or {}).get("valid_quotes") or [])) + len(((it.get("report") or {}).get("purged_quotes") or []))
+        for it in items_results
+    )
+    if len(items_results) > 45 or total_quotes_est > 1800:
+        return _build_consolidated_in65_excel_streaming_bytes(
+            items_results=items_results,
+            uasg_name=uasg_name,
+            is_item_extended_24m=is_item_extended_24m,
+            resolve_item_category=resolve_item_category,
+            _categorize_purge_reason=_categorize_purge_reason,
         )
 
     wb = openpyxl.Workbook()
@@ -1973,7 +2151,7 @@ def build_consolidated_in65_excel_bytes(
         unit = str(rep.get("target_supply_unit") or item.get("unit") or "UN")
         _, cat_name = resolve_item_category(item)
         is_24m = is_item_extended_24m(item)
-        janela_lbl = "13-24M (Excep.)" if is_24m else "≤ 12M (IN 65)"
+        janela_lbl = _format_window_short_label(item, is_24m)
         valid_q = rep.get("valid_quotes") or []
         purged_q = rep.get("purged_quotes") or []
         cv_val = float(sm.get("cv_percent") or 0.0)
@@ -2316,7 +2494,7 @@ def build_consolidated_in65_pdf_bytes(
         except Exception:
             pass
     header_content.append(Paragraph("REPÚBLICA FEDERATIVA DO BRASIL", st_head_sub))
-    header_content.append(Paragraph(om_name.upper(), st_head_title))
+    header_content.append(Paragraph(_x(om_name.upper()), st_head_title))
     header_content.append(Paragraph("SETOR DE OBTENÇÃO E CONTRATAÇÕES PÚBLICAS", st_head_sub))
     header_content.append(Spacer(1, 0.15 * cm))
     header_content.append(Paragraph("CADERNO CONSOLIDADO DE PREÇOS E MAPA COMPARATIVO DE COTAÇÕES", st_title))
@@ -2347,7 +2525,7 @@ def build_consolidated_in65_pdf_bytes(
         [
             Paragraph(f"<b>TOTAL DE ITENS NO LOTE:</b> {total_items}", cell_txt),
             Paragraph(f"<b>VALOR TOTAL ESTIMADO:</b> {_format_brl(total_geral)}", cell_txt),
-            Paragraph(f"<b>HOMOGÊNEOS (CV ≤ 25%):</b> {total_homogeneos} itens", cell_txt),
+            Paragraph(f"<b>HOMOGÊNEOS (CV &lt;= 25%):</b> {total_homogeneos} itens", cell_txt),
             Paragraph(f"<b>EXIGEM JUSTIFICATIVA (Art. 6º § 5º):</b> {total_justificativa} itens", cell_txt),
         ]
     ]
@@ -2385,26 +2563,27 @@ def build_consolidated_in65_pdf_bytes(
         sm = rep.get("sanitized_metrics") or {}
         cv = sm.get("cv_percent", 0.0)
         cv_str = f"{cv:.1f}%" if cv is not None else "0.0%"
-        metrica = rep.get("final_metric_used", "MEDIANA")
+        metrica_raw = str(rep.get("adopted_parameter") or rep.get("final_metric_used") or "MEDIANA").upper()
+        metrica = "MENOR PREÇO" if "MENOR" in metrica_raw else ("MÉDIA" if metrica_raw in ("MEDIA", "MÉDIA") else "MEDIANA")
         code = str(rep.get("catmat_catser_code", it.get("code", "—")))
         desc = rep.get("item_description", "Item demandado")
         unit = rep.get("target_supply_unit", it.get("unit", "UN"))
 
-        sit = "✅ Homogêneo" if rep.get("is_homogeneous") else "⚠️ Heterogêneo"
+        sit = "Homogêneo" if rep.get("is_homogeneous") else "Heterogêneo"
         if len(rep.get("valid_quotes", [])) < 3:
-            sit = f"⚠️ Exige Just. ({len(rep.get('valid_quotes', []))} cot.)"
+            sit = f"Exige Just. ({len(rep.get('valid_quotes', []))} cot.)"
 
         table_data.append([
             Paragraph(str(idx), cell_center),
-            Paragraph(code, cell_center),
-            Paragraph(desc[:85], cell_txt),
-            Paragraph(unit, cell_center),
+            Paragraph(_x(code), cell_center),
+            Paragraph(_x(str(desc)[:85]), cell_txt),
+            Paragraph(_x(unit), cell_center),
             Paragraph(f"{qty:g}", cell_center),
             Paragraph(_format_brl(u_est), cell_right_bold),
             Paragraph(_format_brl(tot), cell_right_bold),
-            Paragraph(metrica, cell_center),
+            Paragraph(_x(metrica), cell_center),
             Paragraph(cv_str, cell_center),
-            Paragraph(sit, cell_center),
+            Paragraph(_x(sit), cell_center),
         ])
 
     # Linha totalizadora
@@ -2584,14 +2763,15 @@ def build_consolidated_in65_docx_bytes(
         sm = rep.get("sanitized_metrics") or {}
         cv = sm.get("cv_percent", 0.0)
         cv_str = f"{cv:.1f}%" if cv is not None else "0.0%"
-        metrica = rep.get("final_metric_used", "MEDIANA")
+        metrica_raw = str(rep.get("adopted_parameter") or rep.get("final_metric_used") or "MEDIANA").upper()
+        metrica = "MENOR PREÇO" if "MENOR" in metrica_raw else ("MÉDIA" if metrica_raw in ("MEDIA", "MÉDIA") else "MEDIANA")
         code = str(rep.get("catmat_catser_code", it.get("code", "—")))
         desc = rep.get("item_description", "Item demandado")
         unit = rep.get("target_supply_unit", it.get("unit", "UN"))
 
-        sit = "✅ Homogêneo" if rep.get("is_homogeneous") else "⚠️ Heterogêneo"
+        sit = "Homogêneo" if rep.get("is_homogeneous") else "Heterogêneo"
         if len(rep.get("valid_quotes", [])) < 3:
-            sit = f"⚠️ Exige Just. ({len(rep.get('valid_quotes', []))} cot.)"
+            sit = f"Exige Just. ({len(rep.get('valid_quotes', []))} cot.)"
 
         row_cells = table.add_row().cells
         row_cells[0].text = str(idx)
@@ -2736,22 +2916,22 @@ def build_consolidated_suppliers_dossier_pdf_bytes(
     rows_data = [headers]
 
     for s_idx, (clean_cnpj, info) in enumerate(list(unique_suppliers.items())[:500], start=1):
-        comp = check_supplier_full_compliance(clean_cnpj, info["name"])
+        comp = check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
         cert_map = {c.get("id"): c.get("status", "REGULAR") for c in (comp.get("dossie_certidoes") or [])}
         sanctions_ok = "NADA CONSTA" if not comp.get("has_sanctions") else "IMPEDIDO"
         sit = "REGULAR" if comp.get("is_eligible") else "IRREGULAR"
         itens_str = ", ".join(str(x) for x in info["items"])
         rows_data.append([
             Paragraph(str(s_idx), cell_ctr),
-            Paragraph(comp.get("cnpj") or clean_cnpj, cell_ctr),
-            Paragraph(info["name"][:55], cell_txt),
-            Paragraph(itens_str, cell_ctr),
-            Paragraph(cert_map.get("receita_federal", "REGULAR"), cell_ctr),
-            Paragraph(cert_map.get("fgts", "REGULAR"), cell_ctr),
-            Paragraph(cert_map.get("cndt", "REGULAR"), cell_ctr),
-            Paragraph(sanctions_ok, cell_ctr),
-            Paragraph(cert_map.get("sicaf", "HABILITADO").replace("_", " "), cell_ctr),
-            Paragraph(f"<b>{sit}</b>", cell_ctr),
+            Paragraph(_x(comp.get("cnpj") or clean_cnpj), cell_ctr),
+            Paragraph(_x(str(info["name"])[:55]), cell_txt),
+            Paragraph(_x(itens_str), cell_ctr),
+            Paragraph(_x(cert_map.get("receita_federal", "REGULAR")), cell_ctr),
+            Paragraph(_x(cert_map.get("fgts", "REGULAR")), cell_ctr),
+            Paragraph(_x(cert_map.get("cndt", "REGULAR")), cell_ctr),
+            Paragraph(_x(sanctions_ok), cell_ctr),
+            Paragraph(_x(cert_map.get("sicaf", "HABILITADO").replace("_", " ")), cell_ctr),
+            Paragraph(f"<b>{_x(sit)}</b>", cell_ctr),
         ])
 
     if len(rows_data) == 1:
@@ -3256,7 +3436,7 @@ def build_audit_certificate_pdf_bytes(
         ],
         [
             Paragraph("<b>AGENTE RESPONSÁVEL / OPERADOR:</b>", cell_style),
-            Paragraph(user_name, cell_style),
+            Paragraph(_x(user_name), cell_style),
         ],
         [
             Paragraph("<b>DATA E HORA DA CERTIFICAÇÃO (UTC):</b>", cell_style),
@@ -3300,12 +3480,12 @@ def build_audit_certificate_pdf_bytes(
         t_stamp = e.get("timestamp", "").replace("T", " ")[:19]
 
         table_data.append([
-            Paragraph(str(e.get("sequence", "")), cell_style),
-            Paragraph(t_stamp, cell_mono),
-            Paragraph(str(e.get("action", "")), cell_style),
-            Paragraph(str(e.get("target_item", "")), cell_style),
-            Paragraph(f"<b>{e.get('legal_basis', '')}:</b> {det_str}", cell_style),
-            Paragraph(f"<code>{h_short}</code>", cell_mono),
+            Paragraph(_x(e.get("sequence", "")), cell_style),
+            Paragraph(_x(t_stamp), cell_mono),
+            Paragraph(_x(e.get("action", "")), cell_style),
+            Paragraph(_x(e.get("target_item", "")), cell_style),
+            Paragraph(f"<b>{_x(e.get('legal_basis', ''))}:</b> {_x(det_str)}", cell_style),
+            Paragraph(f"<code>{_x(h_short)}</code>", cell_mono),
         ])
 
     t_entries = Table(table_data, colWidths=[0.9 * cm, 2.7 * cm, 3.2 * cm, 2.4 * cm, 5.4 * cm, 2.8 * cm])
@@ -3657,7 +3837,7 @@ def build_supplier_compliance_dossier_docx_bytes(
     p_sig_block.paragraph_format.space_before = Pt(20)
     p_sig_block.paragraph_format.space_after = Pt(14)
     mes_ext = _get_mes_extenso(date.today().month)
-    r_dt = p_sig_block.add_run(f"Juazeiro - BA, {date.today().day} de {mes_ext} de {date.today().year}.\n\n")
+    r_dt = p_sig_block.add_run(f"Em {date.today().day} de {mes_ext} de {date.today().year}.\n\n")
     r_dt.font.size = Pt(9.5)
 
     t_sigs = doc.add_table(rows=1, cols=2)
@@ -3733,7 +3913,7 @@ def build_supplier_compliance_dossier_pdf_bytes(
     header_p = (
         "<b>REPÚBLICA FEDERATIVA DO BRASIL</b><br/>"
         "<b>MINISTÉRIO DA DEFESA • COMANDO DA MARINHA</b><br/>"
-        f"<b>{om_name.upper()}</b><br/>"
+        f"<b>{_x(om_name.upper())}</b><br/>"
         "<font size='6.5' color='#475569'>SETOR DE OBTENÇÃO E PREÇOS • ASSESSORIA DE COMPLIANCE</font>"
     )
     elements.append(Paragraph(header_p, title_style))
@@ -3754,8 +3934,8 @@ def build_supplier_compliance_dossier_pdf_bytes(
     unit_price = float(report.get("final_estimated_unit_price") or 0.0)
 
     t_obj = Table([
-        [Paragraph(f"<b>Catálogo:</b> {prefix} {code}", cell_txt), Paragraph(f"<b>Preço Estimado (IN 65):</b> {_format_brl(unit_price)}", cell_txt)],
-        [Paragraph(f"<b>Objeto:</b> {desc}", cell_txt), Paragraph("<b>Fundamentação:</b> Lei 14.133/2021 e IN SEGES 65/2021", cell_txt)]
+        [Paragraph(f"<b>Catálogo:</b> {_x(prefix)} {_x(code)}", cell_txt), Paragraph(f"<b>Preço Estimado (IN 65):</b> {_format_brl(unit_price)}", cell_txt)],
+        [Paragraph(f"<b>Objeto:</b> {_x(desc)}", cell_txt), Paragraph("<b>Fundamentação:</b> Lei 14.133/2021 e IN SEGES 65/2021", cell_txt)]
     ], colWidths=[11.5 * cm, 6.5 * cm])
     t_obj.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
@@ -3792,8 +3972,8 @@ def build_supplier_compliance_dossier_pdf_bytes(
     ]
 
     compliance_results = {}
-    for idx, s in enumerate(suppliers):
-        c_res = check_supplier_full_compliance(s["cnpj_clean"], s["name"])
+    for idx, s in enumerate(suppliers[:200]):
+        c_res = check_supplier_full_compliance(s["cnpj_clean"], s["name"], skip_external_http=len(suppliers) > 15)
         compliance_results[s["cnpj_clean"]] = c_res
         has_sanctions = c_res.get("has_sanctions", False)
         has_expired = c_res.get("has_expired_certidoes", False)
@@ -3803,7 +3983,7 @@ def build_supplier_compliance_dossier_pdf_bytes(
 
         sum_data.append([
             Paragraph(f"{idx+1:02d}", cell_center),
-            Paragraph(f"<b>{s['name'][:35]}</b><br/>CNPJ: {s['cnpj']}", cell_txt),
+            Paragraph(f"<b>{_x(str(s['name'])[:35])}</b><br/>CNPJ: {_x(s['cnpj'])}", cell_txt),
             Paragraph(_format_brl(s["price"]), cell_right),
             Paragraph(f"<font color='{cor_fisc}'><b>{'REGULAR' if not has_expired else 'CERTIDÃO VENCIDA'}</b></font>", cell_center),
             Paragraph(f"<font color='{cor_sanc}'><b>{'NADA CONSTA' if not has_sanctions else 'SANÇÃO ATIVA'}</b></font>", cell_center),
@@ -3827,7 +4007,7 @@ def build_supplier_compliance_dossier_pdf_bytes(
         c_res = compliance_results.get(s["cnpj_clean"]) or check_supplier_full_compliance(s["cnpj_clean"], s["name"])
         dossie = c_res.get("dossie_certidoes", [])
 
-        elements.append(Paragraph(f"<b>4.{idx+1} {s['name']} — CNPJ: {s['cnpj']}</b>", sec_title))
+        elements.append(Paragraph(f"<b>4.{idx+1} {_x(s['name'])} — CNPJ: {_x(s['cnpj'])}</b>", sec_title))
         elements.append(Spacer(1, 3))
 
         cert_data = [
@@ -3875,7 +4055,7 @@ def build_supplier_compliance_dossier_pdf_bytes(
     # 6. Assinaturas
     elements.append(Spacer(1, 10))
     mes_ext = _get_mes_extenso(date.today().month)
-    elements.append(Paragraph(f"Juazeiro - BA, {date.today().day} de {mes_ext} de {date.today().year}.", sub_style))
+    elements.append(Paragraph(f"Em {date.today().day} de {mes_ext} de {date.today().year}.", sub_style))
     elements.append(Spacer(1, 12))
 
     sig_data = [

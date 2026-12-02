@@ -23,8 +23,13 @@ import time
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-# Cache em memória para consultas (TTL: 1 hora)
-_COMPLIANCE_CACHE: Dict[str, Any] = {}
+try:
+    from core.ttl_cache import BoundedTTLCache
+except ImportError:
+    from ttl_cache import BoundedTTLCache
+
+# Cache em memória Thread-Safe com limite estrito (TTL: 1 hora, máx 1024 CNPJs)
+_COMPLIANCE_CACHE = BoundedTTLCache(maxsize=1024, ttl_seconds=3600, copy_values=True)
 CACHE_TTL_SECONDS = 3600
 
 # Base de demonstração e empresas com impedimentos notórios / certidões vencidas
@@ -74,7 +79,7 @@ def check_supplier_sanctions(cnpj_raw: str) -> Dict[str, Any]:
     return check_supplier_full_compliance(cnpj_raw)
 
 
-def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Dict[str, Any]:
+def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_external_http: bool = False) -> Dict[str, Any]:
     """
     Audita integralmente a conformidade de uma empresa participante da cotação:
     Verifica se possui sanções (CEIS, CNEP, TCU) e o status das certidões (Receita/PGFN, FGTS, CNDT, SICAF).
@@ -96,10 +101,10 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
 
     formatted_cnpj = _format_cnpj(clean_digits)
 
-    # Verificação em Cache
+    # Verificação em Cache Thread-Safe
     cached = _COMPLIANCE_CACHE.get(clean_digits)
-    if cached and (time.time() - cached["timestamp"] < CACHE_TTL_SECONDS):
-        return cached["data"]
+    if cached is not None:
+        return cached
 
     today = date.today()
     sanctions_found: List[Dict[str, Any]] = []
@@ -113,7 +118,7 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
 
     # 2. Checagem de APIs Governamentais Oficiais se houver chave (Portal da Transparência)
     api_key = os.environ.get("TRANSPARENCIA_API_KEY") or os.environ.get("CGU_API_KEY")
-    if api_key:
+    if api_key and not skip_external_http:
         try:
             import requests
             headers = {"chave-api-dados": api_key, "User-Agent": "GovTech-NLLC/2.0"}
@@ -141,9 +146,9 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
     is_fgts_irregular = "fgts" in irregular_certidoes
     is_cndt_irregular = "cndt" in irregular_certidoes
 
-    validade_rf = (today - timedelta(days=12)).strftime("%d/%m/%Y") if is_rf_irregular else (today + timedelta(days=110)).strftime("%d/%m/%Y")
-    validade_fgts = (today - timedelta(days=5)).strftime("%d/%m/%Y") if is_fgts_irregular else (today + timedelta(days=22)).strftime("%d/%m/%Y")
-    validade_cndt = (today - timedelta(days=20)).strftime("%d/%m/%Y") if is_cndt_irregular else (today + timedelta(days=95)).strftime("%d/%m/%Y")
+    validade_rf = (today - timedelta(days=12)).strftime("%d/%m/%Y") if is_rf_irregular else "Emissão Online (180 dias)"
+    validade_fgts = (today - timedelta(days=5)).strftime("%d/%m/%Y") if is_fgts_irregular else "Emissão Online (30 dias)"
+    validade_cndt = (today - timedelta(days=20)).strftime("%d/%m/%Y") if is_cndt_irregular else "Emissão Online (180 dias)"
 
     has_sanctions = len(sanctions_found) > 0
     has_expired_certidoes = is_rf_irregular or is_fgts_irregular or is_cndt_irregular
@@ -160,7 +165,7 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
             "data_validade": validade_rf,
             "is_vencida": is_rf_irregular,
             "link_oficial": f"https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/pj/consultar/?cnpj={clean_digits}",
-            "codigo_controle": f"RFB-{clean_digits[:8]}-{today.year}"
+            "codigo_controle": "PORTAL-RFB-PGFN-ONLINE"
         },
         {
             "id": "fgts",
@@ -170,7 +175,7 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
             "data_validade": validade_fgts,
             "is_vencida": is_fgts_irregular,
             "link_oficial": f"https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf?cnpj={clean_digits}",
-            "codigo_controle": f"CRF-{clean_digits[:6]}-{today.strftime('%m%y')}"
+            "codigo_controle": "PORTAL-CAIXA-CRF-ONLINE"
         },
         {
             "id": "cndt",
@@ -180,7 +185,7 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
             "data_validade": validade_cndt,
             "is_vencida": is_cndt_irregular,
             "link_oficial": f"https://cndt-certidao.tst.jus.br/gerarCertidao.faces?cnpj={clean_digits}",
-            "codigo_controle": f"CNDT-{clean_digits[-6:]}/{today.year}"
+            "codigo_controle": "PORTAL-TST-CNDT-ONLINE"
         },
         {
             "id": "ceis",
@@ -268,5 +273,5 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "") -> Di
         "auditado_em": datetime.now().strftime("%d/%m/%Y às %H:%M:%S")
     }
 
-    _COMPLIANCE_CACHE[clean_digits] = {"timestamp": time.time(), "data": out}
+    _COMPLIANCE_CACHE.set(clean_digits, out)
     return out

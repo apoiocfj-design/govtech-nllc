@@ -151,7 +151,12 @@ def build_in65_excel_bytes(report: dict, quantity: int, uasg_name: str = "MARINH
     unit_est = float(report["final_estimated_unit_price"])
     # Fórmulas estatísticas abertas para auditoria do TCU / Controle Interno
     adopted_param = str(report.get("adopted_parameter", "")).upper()
-    adopted_formula = "=G5" if "MEDIANA" in adopted_param else "=F5"
+    if "MENOR" in adopted_param:
+        adopted_formula = float(sm.get("min_price") or unit_est)
+    elif "MEDIANA" in adopted_param:
+        adopted_formula = "=G5"
+    else:
+        adopted_formula = "=F5"
 
     row_vals = [
         1,
@@ -219,9 +224,9 @@ def build_in65_excel_bytes(report: dict, quantity: int, uasg_name: str = "MARINH
 
         stat_rows = [
             ("Média Amostral das Cotações Válidas", f'=AVERAGEIF(A2:A{max_q_row}, "VALIDA", K2:K{max_q_row})', brl),
-            ("Menor Preço Encontrado no Governo", f"=MIN(K2:K{max_q_row})", brl),
-            ("Maior Preço Encontrado no Governo", f"=MAX(K2:K{max_q_row})", brl),
-            ("Desvio Padrão Amostral (s)", f"=STDEV.S(K2:K{max_q_row})", brl),
+            ("Menor Preço Encontrado na Amostra", f"=MIN(K2:K{max_q_row})", brl),
+            ("Maior Preço Encontrado na Amostra", f"=MAX(K2:K{max_q_row})", brl),
+            ("Desvio Padrão Amostral (s)", f"=IF(COUNT(K2:K{max_q_row})>1, STDEV.S(K2:K{max_q_row}), 0)", brl),
             ("Total de Amostras Homologadas", f"=COUNT(K2:K{max_q_row})", "#,##0"),
             ("Amostras Saneadas Consideradas (Mínimo Legal: 3)", f'=COUNTIF(A2:A{max_q_row}, "VALIDA")', "#,##0"),
         ]
@@ -321,48 +326,168 @@ def build_highlighted_docx_bytes(title: str, clauses: list, org_name: str = "MAR
     return buf.getvalue()
 
 
+_HTML_CACHE = {"mtime": 0.0, "raw": b"", "gz": b""}
+MAX_POST_BYTES = 45 * 1024 * 1024
+
+
+def _get_cached_frontend_html() -> tuple[bytes, bytes]:
+    try:
+        mt = os.path.getmtime(FRONTEND_HTML_PATH)
+        if _HTML_CACHE["raw"] and _HTML_CACHE["mtime"] == mt:
+            return _HTML_CACHE["raw"], _HTML_CACHE["gz"]
+        with open(FRONTEND_HTML_PATH, "rb") as f:
+            raw = f.read()
+        gz = gzip.compress(raw, compresslevel=6)
+        _HTML_CACHE["mtime"] = mt
+        _HTML_CACHE["raw"] = raw
+        _HTML_CACHE["gz"] = gz
+        return raw, gz
+    except Exception:
+        with open(FRONTEND_HTML_PATH, "rb") as f:
+            raw = f.read()
+        return raw, gzip.compress(raw, compresslevel=5)
+
+
+def _execute_batch_research_items(items_in: list, months_back: int = 12, uf: str = None, progress_cb=None) -> dict:
+    """Executa pesquisa paralela de lote com relatório de progresso item a item (usada em modo síncrono e assíncrono)."""
+    import concurrent.futures
+    import threading
+
+    total_n = len(items_in)
+    done_lock = threading.Lock()
+    done_counter = [0]
+
+    def _research_one(idx_it):
+        idx, it = idx_it
+        code_raw = it.get("code")
+        catalog_code = int(code_raw) if str(code_raw).isdigit() else 0
+        unit = str(it.get("unit", "")).strip().upper()
+        item_type = str(it.get("type", "MATERIAL")).strip().upper()
+        try:
+            qty = float(it.get("qty", 1) or 1)
+        except (TypeError, ValueError):
+            qty = 1.0
+        desc_fallback = str(it.get("description") or "").strip()
+        try:
+            res = price_controller.execute_in65_research(
+                catalog_code=catalog_code,
+                target_supply_unit=unit,
+                item_type=item_type,
+                months_back=months_back,
+                uf=uf,
+            ) if catalog_code else {"status": "NO_DATA", "message": "Código inválido."}
+        except Exception as exc_one:
+            res = {"status": "API_ERROR", "message": f"Falha na API do Compras.gov.br: {exc_one}"}
+        rep = res.get("report")
+        has_data = bool(res.get("status") == "SUCCESS" and rep and rep.get("sanitized_metrics"))
+        if has_data:
+            unit_est = float(rep.get("final_estimated_unit_price", 0.0))
+            resolved_unit = rep.get("target_supply_unit") or unit or "UN"
+            resolved_type = rep.get("item_type") or item_type
+        else:
+            unit_est = 0.0
+            resolved_unit = unit or "UN"
+            resolved_type = item_type
+            rep = {
+                "catmat_catser_code": catalog_code,
+                "item_description": desc_fallback or f"Item {catalog_code}",
+                "target_supply_unit": resolved_unit,
+                "valid_quotes": [],
+                "purged_quotes": [],
+                "sanitized_metrics": None,
+                "raw_metrics": None,
+            }
+        if progress_cb is not None:
+            with done_lock:
+                done_counter[0] += 1
+                curr_done = done_counter[0]
+            progress_cb(curr_done, max(1, total_n), f"Pesquisando item {curr_done} de {total_n} (Cód. {catalog_code})...")
+        return {
+            "item_index": idx,
+            "code": catalog_code,
+            "type": resolved_type,
+            "unit": resolved_unit,
+            "qty": qty,
+            "has_data": has_data,
+            "status": res.get("status", "SUCCESS" if has_data else "NO_DATA"),
+            "message": res.get("message", "Pesquisa homologada com sucesso" if has_data else f"Sem compras homologadas nos últimos {months_back} meses"),
+            "search_window_months": int(rep.get("search_window_months") or months_back) if isinstance(rep, dict) else months_back,
+            "is_extended_24m": bool(rep.get("is_extended_24m")) if isinstance(rep, dict) else False,
+            "unit_price": unit_est,
+            "total_price": qty * unit_est,
+            "report": rep,
+        }
+
+    if progress_cb is not None:
+        progress_cb(0, max(1, total_n), f"Consultando {total_n} item(ns) nas bases oficiais do Compras.gov.br...")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(_research_one, list(enumerate(items_in, start=1))))
+    total_lote = sum(r["total_price"] for r in results)
+    return {
+        "status": "SUCCESS",
+        "total_items": len(results),
+        "total_lote": total_lote,
+        "results": results,
+    }
+
+
 class GovTechAppHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args) -> None:
+        # Silencia ruído excessivo de polling /api/v1/jobs/<id>/status
+        if args and isinstance(args[0], str) and "/api/v1/jobs/" in args[0] and "/status" in args[0]:
+            return
+        super().log_message(format, *args)
+
     def _send_json(self, status_code: int, payload: dict):
-        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        accept_enc = self.headers.get("Accept-Encoding", "") if self.headers else ""
-        use_gzip = ("gzip" in accept_enc) and (len(body) > 4096)
-        if use_gzip:
-            body = gzip.compress(body, compresslevel=5)
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        if use_gzip:
-            self.send_header("Content-Encoding", "gzip")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            accept_enc = self.headers.get("Accept-Encoding", "") if self.headers else ""
+            use_gzip = ("gzip" in accept_enc) and (len(body) > 4096)
+            if use_gzip:
+                body = gzip.compress(body, compresslevel=5)
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            if use_gzip:
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
 
     def _send_binary(self, content: bytes, content_type: str, filename: str):
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
-        self.send_header("Content-Length", str(len(content)))
-        self.end_headers()
-        self.wfile.write(content)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
 
     def _send_file_stream(self, file_path: str, content_type: str, filename: str):
         """Envia arquivo grande em streaming (chunks de 64 KB) direto do disco sem estourar RAM."""
-        file_size = os.path.getsize(file_path)
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
-        self.send_header("Content-Length", str(file_size))
-        self.end_headers()
-        with open(file_path, "rb") as f:
-            while True:
-                chunk = f.read(65536)
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
+        try:
+            file_size = os.path.getsize(file_path)
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
+            self.send_header("Content-Length", str(file_size))
+            self.end_headers()
+            with open(file_path, "rb") as f:
+                while True:
+                    chunk = f.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
 
     def do_HEAD(self):
         self.send_response(200)
@@ -382,10 +507,9 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = parse_qs(parsed.query)
 
-        # 0. Status e Download Streaming de Jobs Assíncronos (/api/v1/jobs/<job_id>/status|download)
+        # 0. Status, Resultado JSON e Download Streaming de Jobs Assíncronos (/api/v1/jobs/<job_id>/status|download|result)
         if path.startswith("/api/v1/jobs/"):
             parts = [p for p in path.split("/") if p]
-            # ['api', 'v1', 'jobs', '<job_id>', 'status'|'download']
             if len(parts) == 5 and parts[4] == "status":
                 job_info = batch_job_manager.get_status(parts[3])
                 if not job_info:
@@ -393,38 +517,65 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     return
                 self._send_json(200, job_info)
                 return
+            if len(parts) == 5 and parts[4] == "result":
+                with batch_job_manager.checkout_download(parts[3]) as dl:
+                    if not dl:
+                        self._send_json(404, {"error": "Resultado do job não está pronto ou já expirou."})
+                        return
+                    try:
+                        with open(dl["file_path"], "rb") as f:
+                            raw_json = f.read()
+                        accept_enc = self.headers.get("Accept-Encoding", "") if self.headers else ""
+                        if "gzip" in accept_enc and len(raw_json) > 4096:
+                            gz_json = gzip.compress(raw_json, compresslevel=5)
+                            del raw_json
+                            self.send_response(200)
+                            self.send_header("Content-Type", "application/json; charset=utf-8")
+                            self.send_header("Content-Encoding", "gzip")
+                            self.send_header("Access-Control-Allow-Origin", "*")
+                            self.send_header("Content-Length", str(len(gz_json)))
+                            self.end_headers()
+                            self.wfile.write(gz_json)
+                        else:
+                            self.send_response(200)
+                            self.send_header("Content-Type", "application/json; charset=utf-8")
+                            self.send_header("Access-Control-Allow-Origin", "*")
+                            self.send_header("Content-Length", str(len(raw_json)))
+                            self.end_headers()
+                            self.wfile.write(raw_json)
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                        pass
+                return
             if len(parts) == 5 and parts[4] == "download":
-                dl = batch_job_manager.get_download_info(parts[3])
-                if not dl:
-                    self._send_json(404, {"error": "Arquivo do job não está pronto ou já expirou."})
-                    return
-                try:
+                with batch_job_manager.checkout_download(parts[3]) as dl:
+                    if not dl:
+                        self._send_json(404, {"error": "Arquivo do job não está pronto ou já expirou."})
+                        return
                     self._send_file_stream(dl["file_path"], dl["content_type"], dl["filename"])
-                except BrokenPipeError:
-                    pass
                 return
 
-        # 1. Interface Unificada do Aplicativo
+        # 1. Interface Unificada do Aplicativo (Gzip em cache de memória O(1))
         if path in ("/", "/index.html"):
-            with open(FRONTEND_HTML_PATH, "rb") as f:
-                raw_content = f.read()
-            accept_enc = self.headers.get("Accept-Encoding", "")
-            if "gzip" in accept_enc:
-                gz_content = gzip.compress(raw_content, compresslevel=6)
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Encoding", "gzip")
-                self.send_header("Content-Length", str(len(gz_content)))
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(gz_content)
-            else:
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(raw_content)))
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                self.wfile.write(raw_content)
+            try:
+                raw_content, gz_content = _get_cached_frontend_html()
+                accept_enc = self.headers.get("Accept-Encoding", "")
+                if "gzip" in accept_enc:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Content-Length", str(len(gz_content)))
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                    self.wfile.write(gz_content)
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(raw_content)))
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                    self.wfile.write(raw_content)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
             return
 
         # 1.1 Ícone Oficial Transparente do Aplicativo
@@ -558,6 +709,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         {"nome": s.get("nome_socio"), "qualificacao": s.get("qualificacao_socio")}
                         for s in d.get("qsa", []) if s.get("nome_socio")
                     ]
+                    info["sanctions"] = check_supplier_sanctions(clean_digits)
                     self._send_json(200, {"status": "SUCCESS", "supplier": info})
                     return
             except Exception:
@@ -1047,8 +1199,15 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
-        length = int(self.headers.get("Content-Length", "0"))
-        raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except (TypeError, ValueError):
+            self._send_json(400, {"error": "Cabeçalho Content-Length inválido."})
+            return
+        if length < 0 or length > MAX_POST_BYTES:
+            self._send_json(413, {"error": "Payload excede o limite máximo permitido (45 MB)."})
+            return
+        raw_body = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else "{}"
 
         # 0.001 Assistente de IA e Busca Semântica em Linguagem Natural (NLP)
         if parsed.path == "/api/v1/catalog/ai-suggest":
@@ -1102,10 +1261,11 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 resolved_code = int(cod_cat) if cod_cat.isdigit() else 0
                 if not resolved_code and item_desc:
                     words = [w for w in re.split(r"[,;\s\-/]+", item_desc) if len(w) > 3]
-                    q_cat = words[0] if words else item_desc[:15]
+                    q_cat = " ".join(words[:3]) if words else item_desc[:25]
                     cat_res = catalog_engine.search(q_cat, item_type=item_type, limit=1)
-                    if cat_res:
-                        resolved_code = int(cat_res[0].get("code") or 0)
+                    cat_list = (cat_res or {}).get("results") or []
+                    if cat_list:
+                        resolved_code = int(cat_list[0].get("codigo") or cat_list[0].get("code") or 0)
 
                 if not resolved_code:
                     self._send_json(200, {
@@ -1114,10 +1274,16 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     })
                     return
 
-                rep = fetch_and_analyze_item(resolved_code, item_type=item_type, description=item_desc)
-                mediana_nac = float(rep.get("median_price") or rep.get("recommended_price") or 0.0)
-                media_nac = float(rep.get("mean_price") or 0.0)
-                valid_count = int(rep.get("valid_quotes_count") or 0)
+                res_in65 = price_controller.execute_in65_research(
+                    catalog_code=resolved_code,
+                    item_type=item_type,
+                    months_back=12,
+                )
+                rep = (res_in65 or {}).get("report") or {}
+                sm = rep.get("sanitized_metrics") or {}
+                mediana_nac = float(sm.get("median") or rep.get("final_estimated_unit_price") or 0.0)
+                media_nac = float(sm.get("mean") or 0.0)
+                valid_count = int(sm.get("sample_size") or len(rep.get("valid_quotes") or []))
 
                 economia_pct = None
                 veredito = "SEM_REFERENCIA"
@@ -1284,82 +1450,48 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": str(exc)})
             return
 
+        # 0.01A Fila Assíncrona de Pesquisa de Preços em Lote (Zero HTTP 504 p/ lotes médios, altos e extremos: 50, 150, 300+ itens)
+        if parsed.path == "/api/v1/jobs/batch-research":
+            try:
+                data = json.loads(raw_body)
+                del raw_body
+                items_in = list(data.get("items") or [])[:500]
+                months_back = int(data.get("months_back", 12))
+                uf = data.get("uf") or None
+                if not items_in:
+                    self._send_json(400, {"error": "Nenhum item informado para pesquisa."})
+                    return
+
+                def _research_job_worker(progress_cb):
+                    return _execute_batch_research_items(
+                        items_in=items_in,
+                        months_back=months_back,
+                        uf=uf,
+                        progress_cb=progress_cb,
+                    )
+
+                job_status = batch_job_manager.submit_json_job(
+                    kind="batch_research",
+                    total_items=len(items_in),
+                    worker_fn=_research_job_worker,
+                )
+                self._send_json(202, job_status)
+            except RuntimeError as cap_exc:
+                self._send_json(429, {"error": str(cap_exc)})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         # 0.01 Pesquisa Automatizada de Preços em Lote (Múltiplos CATMAT/CATSER)
         if parsed.path in ["/api/v1/prices/batch-research", "/api/v1/prices/execute-batch-research", "/api/v1/prices/batch"]:
             try:
                 data = json.loads(raw_body)
-                items_in = data.get("items", [])
+                del raw_body
+                items_in = list(data.get("items") or [])[:500]
                 months_back = int(data.get("months_back", 12))
                 uf = data.get("uf") or None
-
-                import concurrent.futures
-
-                def _research_one(idx_it):
-                    idx, it = idx_it
-                    code_raw = it.get("code")
-                    catalog_code = int(code_raw) if str(code_raw).isdigit() else 0
-                    unit = str(it.get("unit", "")).strip().upper()
-                    item_type = str(it.get("type", "MATERIAL")).strip().upper()
-                    try:
-                        qty = float(it.get("qty", 1) or 1)
-                    except (TypeError, ValueError):
-                        qty = 1.0
-                    desc_fallback = str(it.get("description") or "").strip()
-                    try:
-                        res = price_controller.execute_in65_research(
-                            catalog_code=catalog_code,
-                            target_supply_unit=unit,
-                            item_type=item_type,
-                            months_back=months_back,
-                            uf=uf,
-                        ) if catalog_code else {"status": "NO_DATA", "message": "Código inválido."}
-                    except Exception as exc_one:
-                        res = {"status": "API_ERROR", "message": f"Falha na API do Compras.gov.br: {exc_one}"}
-                    rep = res.get("report")
-                    has_data = bool(res.get("status") == "SUCCESS" and rep and rep.get("sanitized_metrics"))
-                    if has_data:
-                        unit_est = float(rep.get("final_estimated_unit_price", 0.0))
-                        resolved_unit = rep.get("target_supply_unit") or unit or "UN"
-                        resolved_type = rep.get("item_type") or item_type
-                    else:
-                        unit_est = 0.0
-                        resolved_unit = unit or "UN"
-                        resolved_type = item_type
-                        rep = {
-                            "catmat_catser_code": catalog_code,
-                            "item_description": desc_fallback or f"Item {catalog_code}",
-                            "target_supply_unit": resolved_unit,
-                            "valid_quotes": [],
-                            "purged_quotes": [],
-                            "sanitized_metrics": None,
-                            "raw_metrics": None,
-                        }
-                    return {
-                        "item_index": idx,
-                        "code": catalog_code,
-                        "type": resolved_type,
-                        "unit": resolved_unit,
-                        "qty": qty,
-                        "has_data": has_data,
-                        "status": res.get("status", "SUCCESS" if has_data else "NO_DATA"),
-                        "message": res.get("message", "Pesquisa homologada com sucesso" if has_data else "Sem compras homologadas nos últimos 12 e 24 meses"),
-                        "search_window_months": int(rep.get("search_window_months") or 12) if isinstance(rep, dict) else 12,
-                        "is_extended_24m": bool(rep.get("is_extended_24m")) if isinstance(rep, dict) else False,
-                        "unit_price": unit_est,
-                        "total_price": qty * unit_est,
-                        "report": rep,
-                    }
-
-                with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-                    results = list(pool.map(_research_one, list(enumerate(items_in, start=1))))
-                total_lote = sum(r["total_price"] for r in results)
-
-                self._send_json(200, {
-                    "status": "SUCCESS",
-                    "total_items": len(results),
-                    "total_lote": total_lote,
-                    "results": results,
-                })
+                payload_out = _execute_batch_research_items(items_in=items_in, months_back=months_back, uf=uf)
+                self._send_json(200, payload_out)
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -1368,13 +1500,16 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/v1/prices/import-gov-pdf":
             try:
                 data = json.loads(raw_body or "{}")
+                del raw_body
                 b64_content = str(data.get("file_base64") or "").strip()
+                data["file_base64"] = ""
                 if not b64_content:
                     self._send_json(400, {"error": "Envie o arquivo PDF do Relatório Detalhado do Compras.gov.br."})
                     return
                 if "," in b64_content and b64_content.lower().startswith("data:"):
                     b64_content = b64_content.split(",", 1)[1]
                 pdf_bytes = base64.b64decode(b64_content)
+                del b64_content
                 apply_sanitization = bool(data.get("apply_sanitization", True))
                 filename = str(data.get("filename") or "pesquisa_compras_gov.pdf").strip()
 
@@ -1383,6 +1518,11 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     apply_sanitization=apply_sanitization,
                 )
                 result["filename"] = filename
+                try:
+                    result["gov_pdf_token"] = batch_job_manager.store_temp_blob(pdf_bytes, filename=filename)
+                except Exception:
+                    result["gov_pdf_token"] = ""
+                del pdf_bytes
 
                 try:
                     meta = result.get("metadata") or {}
@@ -1492,21 +1632,30 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/v1/jobs/batch-zip":
             try:
                 data = json.loads(raw_body)
+                del raw_body
                 items_in = data.get("items", [])
                 om_name = str(data.get("om_name", "MARINHA DO BRASIL"))
                 ordenador = str(data.get("ordenador", "ORDENADOR DE DESPESAS"))
                 elaborador = str(data.get("elaborador", "ENCARREGADO DO SETOR DE OBTENÇÃO"))
                 mode = str(data.get("mode", "auto")).strip().lower()
+                src_pdf_token = str(data.get("source_gov_pdf_token") or "").strip()
                 src_pdf_b64 = str(data.get("source_gov_pdf_base64") or "").strip()
+                data["source_gov_pdf_base64"] = ""
                 src_pdf_name = str(data.get("source_gov_pdf_filename") or "").strip() or None
                 src_pdf_bytes = None
-                if src_pdf_b64:
+                if src_pdf_token:
+                    blob = batch_job_manager.get_temp_blob(src_pdf_token)
+                    if blob:
+                        src_pdf_bytes, blob_fname = blob
+                        src_pdf_name = src_pdf_name or blob_fname
+                elif src_pdf_b64:
                     try:
                         if "," in src_pdf_b64 and src_pdf_b64.lower().startswith("data:"):
                             src_pdf_b64 = src_pdf_b64.split(",", 1)[1]
                         src_pdf_bytes = base64.b64decode(src_pdf_b64)
                     except Exception:
                         src_pdf_bytes = None
+                del src_pdf_b64
 
                 items_results = []
                 for idx, it in enumerate(items_in, start=1):
@@ -1601,10 +1750,16 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     self._send_json(404, {"error": "Nenhum item do lote possui cotações válidas para exportação."})
                     return
 
+                src_pdf_token = str(data.get("source_gov_pdf_token") or "").strip()
                 src_pdf_b64 = str(data.get("source_gov_pdf_base64") or "").strip()
                 src_pdf_name = str(data.get("source_gov_pdf_filename") or "").strip() or None
                 src_pdf_bytes = None
-                if src_pdf_b64:
+                if src_pdf_token:
+                    blob = batch_job_manager.get_temp_blob(src_pdf_token)
+                    if blob:
+                        src_pdf_bytes, blob_fname = blob
+                        src_pdf_name = src_pdf_name or blob_fname
+                elif src_pdf_b64:
                     try:
                         if "," in src_pdf_b64 and src_pdf_b64.lower().startswith("data:"):
                             src_pdf_b64 = src_pdf_b64.split(",", 1)[1]
@@ -1612,16 +1767,27 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     except Exception:
                         src_pdf_bytes = None
 
-                zip_bytes = build_batch_zip_bytes(
-                    items_results,
-                    om_name=om_name,
-                    ordenador_nome=ordenador,
-                    elaborador_nome=elaborador,
-                    extract_gov_docs=False,
-                    source_gov_pdf_bytes=src_pdf_bytes,
-                    source_gov_pdf_filename=src_pdf_name,
-                )
-                self._send_binary(zip_bytes, "application/zip", f"Processo_Completo_IN65_{len(items_results)}_itens.zip")
+                import tempfile as _tmpmod
+                fd_z, tmp_zip_path = _tmpmod.mkstemp(prefix="govtech_sync_zip_", suffix=".zip")
+                os.close(fd_z)
+                try:
+                    build_batch_zip_to_file(
+                        items_results=items_results,
+                        output_path=tmp_zip_path,
+                        om_name=om_name,
+                        ordenador_nome=ordenador,
+                        elaborador_nome=elaborador,
+                        extract_gov_docs=False,
+                        source_gov_pdf_bytes=src_pdf_bytes,
+                        source_gov_pdf_filename=src_pdf_name,
+                    )
+                    self._send_file_stream(tmp_zip_path, "application/zip", f"Processo_Completo_IN65_{len(items_results)}_itens.zip")
+                finally:
+                    try:
+                        if os.path.exists(tmp_zip_path):
+                            os.remove(tmp_zip_path)
+                    except OSError:
+                        pass
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
             return
@@ -2043,7 +2209,16 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         )
 
                     combined_chunks = []
-                    if file_bytes:
+                    if file_bytes and filename.lower().endswith(".pdf") and doc_structure and doc_structure.get("elements"):
+                        # Reaproveita os elementos já extraídos por DocumentLayoutParser.parse_pdf (evita abrir o PDF 2x no pdfplumber!)
+                        rebuilt_lines = [f"=== DOCUMENTO PRINCIPAL: {filename} ==="]
+                        for el in doc_structure.get("elements", []):
+                            if el.get("type") == "TABLE" and el.get("rows"):
+                                rebuilt_lines.extend(" | ".join(str(c or "") for c in r) for r in el["rows"])
+                            elif el.get("text"):
+                                rebuilt_lines.append(str(el["text"]))
+                        combined_chunks.append("\n".join(rebuilt_lines))
+                    elif file_bytes:
                         combined_chunks.append(extract_lossless_dossier_text(file_bytes, filename=filename or "Minuta_Principal.pdf"))
                     elif raw_text:
                         combined_chunks.append(f"=== DOCUMENTO PRINCIPAL: {filename or 'Minuta'} ===\n{raw_text}")

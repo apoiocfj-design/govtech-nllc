@@ -15,7 +15,13 @@ from reportlab.lib.units import cm, mm
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
 
+import uuid
+from requests.adapters import HTTPAdapter
+
 SESSION = requests.Session()
+_pncp_adapter = HTTPAdapter(pool_connections=28, pool_maxsize=28)
+SESSION.mount("https://", _pncp_adapter)
+SESSION.mount("http://", _pncp_adapter)
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GovTech-AuditEngine/1.0",
     "Accept": "application/json"
@@ -42,9 +48,29 @@ CHROME_PATHS = [
 CACHE_DIR = os.path.join(tempfile.gettempdir(), "pncp_pdf_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
+# Semáforo estrito: no máximo 1 instância headless do Chromium por vez (protege 512 MB RAM no Render)
+_CHROMIUM_SEMAPHORE = threading.BoundedSemaphore(1)
 _PNCP_CACHE_LOCK = threading.Lock()
 _PNCP_COMPRA_CACHE: dict = {}
 _PNCP_CONSULTA_CACHE: dict = {}
+
+
+def _prune_pncp_disk_cache(max_files: int = 40) -> None:
+    try:
+        entries = [
+            os.path.join(CACHE_DIR, fn)
+            for fn in os.listdir(CACHE_DIR)
+            if fn.endswith(".pdf") and not fn.startswith("tmp_")
+        ]
+        if len(entries) > max_files:
+            entries.sort(key=lambda p: os.path.getmtime(p))
+            for old_p in entries[: len(entries) - max_files]:
+                try:
+                    os.remove(old_p)
+                except OSError:
+                    pass
+    except Exception:
+        pass
 
 
 def build_comprasnet_direct_url(chave_or_id: str) -> str:
@@ -526,10 +552,11 @@ def capture_pncp_page_pdf(pncp_url: str, chave_or_id: str = None, timeout_sec: i
         
         html_content = build_official_pncp_html(compra, itens, arquivos, pncp_webpage_url=pncp_url or "")
         
-        # Se temos o Google Chrome instalado, renderiza o HTML completo em PDF (Leva ~1.2s e é 100% perfeito)
+        # Se temos o Google Chrome/Chromium instalado, renderiza o HTML completo em PDF com semáforo e --disable-dev-shm-usage
         if browser_exe:
-            temp_html = os.path.join(CACHE_DIR, f"tmp_{int(time.time()*1000)}.html")
-            temp_pdf = os.path.join(CACHE_DIR, f"tmp_{int(time.time()*1000)}.pdf")
+            uid_tok = uuid.uuid4().hex[:12]
+            temp_html = os.path.join(CACHE_DIR, f"tmp_{uid_tok}.html")
+            temp_pdf = os.path.join(CACHE_DIR, f"tmp_{uid_tok}.pdf")
             try:
                 with open(temp_html, "w", encoding="utf-8") as f:
                     f.write(html_content)
@@ -538,15 +565,19 @@ def capture_pncp_page_pdf(pncp_url: str, chave_or_id: str = None, timeout_sec: i
                     "--headless",
                     "--disable-gpu",
                     "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--no-first-run",
                     f"--print-to-pdf={temp_pdf}",
                     temp_html
                 ]
-                subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout_sec)
+                with _CHROMIUM_SEMAPHORE:
+                    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout_sec)
                 if os.path.exists(temp_pdf) and os.path.getsize(temp_pdf) > 1000:
                     with open(temp_pdf, "rb") as f:
                         data = f.read()
                     try:
                         os.replace(temp_pdf, cache_path)
+                        _prune_pncp_disk_cache()
                     except Exception:
                         pass
                     return data
@@ -563,29 +594,34 @@ def capture_pncp_page_pdf(pncp_url: str, chave_or_id: str = None, timeout_sec: i
                         os.remove(temp_pdf)
                     except Exception:
                         pass
-                        
+
         # Fallback se não tiver Chrome: gera via ReportLab em memória
         return generate_pncp_dossier_pdf(compra, arquivos, quote_info={"pncp_or_compras_uri": pncp_url})
 
     # Caso não tenhamos a chave estruturada, chama Chrome headless diretamente na URL com virtual-time-budget
     if browser_exe and pncp_url:
-        temp_out = os.path.join(CACHE_DIR, f"tmp_{int(time.time()*1000)}.pdf")
+        uid_tok = uuid.uuid4().hex[:12]
+        temp_out = os.path.join(CACHE_DIR, f"tmp_{uid_tok}.pdf")
         cmd = [
             browser_exe,
             "--headless=new",
             "--disable-gpu",
             "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--no-first-run",
             "--virtual-time-budget=8000",
             f"--print-to-pdf={temp_out}",
             pncp_url
         ]
         try:
-            subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout_sec)
+            with _CHROMIUM_SEMAPHORE:
+                subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout_sec)
             if os.path.exists(temp_out) and os.path.getsize(temp_out) > 500:
                 with open(temp_out, "rb") as f:
                     data = f.read()
                 try:
                     os.replace(temp_out, cache_path)
+                    _prune_pncp_disk_cache()
                 except Exception:
                     pass
                 return data

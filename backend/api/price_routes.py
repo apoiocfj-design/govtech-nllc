@@ -16,7 +16,7 @@ try:
     controller = PriceResearchController()
 
     @router.get("/in65/{catalog_code}")
-    async def get_in65_price_research(
+    def get_in65_price_research(
         catalog_code: int,
         supply_unit: str = Query("UN", description="Unidade de fornecimento alvo (ex: UN, CX, PCT)"),
         item_type: str = Query("MATERIAL", pattern="^(MATERIAL|SERVICO)$"),

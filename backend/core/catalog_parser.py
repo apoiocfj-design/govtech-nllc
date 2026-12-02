@@ -69,8 +69,25 @@ class CNBSCatalogEngine:
     """
 
     def __init__(self, db_path: Path = SQLITE_DB_PATH) -> None:
+        import threading
         self.db_path = db_path
+        self._tls = threading.local()
+        self._stats_cache: Optional[Dict[str, Any]] = None
         self.ensure_database_built()
+
+    def _get_read_conn(self) -> sqlite3.Connection:
+        """Reutiliza conexão SQLite por thread (evita abrir/fechar centenas de conexões em lotes grandes)."""
+        conn = getattr(self._tls, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            try:
+                conn.execute("PRAGMA cache_size = -8000")
+                conn.execute("PRAGMA temp_store = MEMORY")
+            except Exception:
+                pass
+            self._tls.conn = conn
+        return conn
 
     def ensure_database_built(self, force_rebuild: bool = False) -> Dict[str, Any]:
         """Cria e popula o banco SQLite FTS5 caso ainda não exista."""
@@ -247,18 +264,20 @@ class CNBSCatalogEngine:
         }
 
     def get_stats(self) -> Dict[str, Any]:
-        """Retorna estatísticas dos catálogos CATMAT e CATSER carregados."""
-        conn = sqlite3.connect(str(self.db_path))
+        """Retorna estatísticas dos catálogos CATMAT e CATSER carregados (com cache em memória)."""
+        if self._stats_cache is not None:
+            return dict(self._stats_cache)
+        conn = self._get_read_conn()
         cur = conn.cursor()
         cur.execute("SELECT item_type, COUNT(*) FROM catalog_items GROUP BY item_type")
         counts = dict(cur.fetchall())
-        conn.close()
-        return {
+        self._stats_cache = {
             "catmat_ativos": counts.get("MATERIAL", 0),
             "catser_ativos": counts.get("SERVICO", 0),
             "total_ativos": sum(counts.values()),
             "fonte_oficial": "Repositório CNBS Compras.gov.br (catmat.csv + catser.csv)",
         }
+        return dict(self._stats_cache)
 
     def search(
         self,
@@ -275,14 +294,14 @@ class CNBSCatalogEngine:
         if not q_clean:
             return {"query": query, "tokens": [], "total_found": 0, "results": []}
 
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
+        limit = max(1, min(int(limit or 25), 100))
+        conn = self._get_read_conn()
         cur = conn.cursor()
 
         item_type_upper = (item_type or "ALL").upper()
         results: List[Dict[str, Any]] = []
 
-        # Caso 1: Busca direta por código numérico exato
+        # Caso 1: Busca direta por código numérico exato (retorna em < 0.2ms sem precisar varrer FTS5)
         if q_clean.isdigit():
             code_val = int(q_clean)
             if item_type_upper in ("MATERIAL", "SERVICO"):
@@ -297,6 +316,14 @@ class CNBSCatalogEngine:
                 )
             for r in cur.fetchall():
                 results.append(dict(r))
+            if results:
+                return {
+                    "query": q_clean,
+                    "tokens_parsed": [q_clean],
+                    "item_type_filter": item_type_upper,
+                    "total_found": len(results),
+                    "results": results[:limit],
+                }
 
         # Caso 2: Parser de palavras-chave com FTS5 (AND progressivo com equivalências + fallback OR)
         tokens = tokenize_keywords(q_clean)
@@ -325,7 +352,6 @@ class CNBSCatalogEngine:
                         if len(results) >= limit:
                             break
 
-        conn.close()
         return {
             "query": q_clean,
             "tokens_parsed": tokens,
@@ -431,7 +457,7 @@ class CNBSCatalogEngine:
         Extrai código exato (quando informado), quantidade, unidade e sugere os
         códigos CATMAT/CATSER correspondentes.
         """
-        lines = [ln.strip() for ln in (raw_text or "").splitlines() if len(ln.strip()) >= 2]
+        lines = [ln.strip() for ln in (raw_text or "").splitlines() if len(ln.strip()) >= 2][:600]
         parsed_items: List[Dict[str, Any]] = []
         unit_regex = re.compile(
             r"^(UN|UND|UNID|UNIDADE|PAR|PARES|CX|CAIXA|PCT|PACOTE|KG|G|M|MT|M2|M3|L|LT|LITRO|FR|FRASCO|GL|GALAO|RL|ROLO|JG|JOGO|KIT|CJ|CONJ|CONJUNTO|SERV|SV|MES|MESES|HR|HORA|DIARIA|PCTE|FD|FARDO|SC|SACO|TB|TUBO|BD|BALDE|LTDA|EMB|EMBALAGEM|BL|BLOCO|RESMA|FL|FOLHA)$",

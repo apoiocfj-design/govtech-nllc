@@ -28,6 +28,10 @@ import requests
 
 # Importa o Motor Estatístico codificado no Passo 2
 from stat_engine import IN65StatisticalEngine, IN65ResearchReport, RawQuoteInput
+try:
+    from core.ttl_cache import BoundedTTLCache
+except ImportError:
+    from ttl_cache import BoundedTTLCache
 
 logger = logging.getLogger("govtech.gov_api_client")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -71,6 +75,7 @@ class GovProcurementAPIClient:
             "Accept": "application/json",
             "User-Agent": "GovTech-NLLC-AuditEngine/1.0 (Compliance Lei 14.133/2021; IN 65/2021)",
         })
+        self._block_records_cache = BoundedTTLCache(maxsize=512, ttl_seconds=1800, copy_values=True)
 
     def _get_with_retry(self, url: str, params: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -257,9 +262,6 @@ class GovProcurementAPIClient:
         url = f"{self.COMPRAS_GOV_BASE_URL}{endpoint}"
         today = date.today()
 
-        if not hasattr(self, "_block_records_cache"):
-            self._block_records_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
-
         # Monta blocos de 12 em 12 meses (ex.: 0-12M, 13-24M, 25-36M, 37-48M)
         num_blocks = max(1, (months_clamped + 11) // 12)
         blocks: List[Tuple[int, date, date]] = []
@@ -276,8 +278,8 @@ class GovProcurementAPIClient:
             b_idx, b_start, b_end = block_info
             ckey = f"{item_type.upper()}:{catalog_code}:b{b_idx}:{b_start.isoformat()}:{b_end.isoformat()}:{uf or ''}:{uasg or ''}"
             cached = self._block_records_cache.get(ckey)
-            if cached and (time.time() - cached[0]) < 1800:
-                return list(cached[1])
+            if cached is not None:
+                return cached
 
             base_params: Dict[str, Any] = {
                 "tamanhoPagina": min(max(page_size, 10), 500),
@@ -315,7 +317,7 @@ class GovProcurementAPIClient:
             except Exception as exc:
                 logger.warning(f"Exceção ao consultar Compras.gov.br bloco {b_idx+1} para {catalog_code}: {exc}")
 
-            self._block_records_cache[ckey] = (time.time(), list(recs))
+            self._block_records_cache.set(ckey, recs)
             return recs
 
         raw_records: List[Dict[str, Any]] = []
@@ -638,7 +640,8 @@ class PriceResearchController:
     def __init__(self):
         self.api_client = GovProcurementAPIClient()
         self.stat_engine = IN65StatisticalEngine(cv_threshold_percent=25.0, std_dev_multiplier=1.0)
-        self._demand_cache: Dict[str, Dict[str, Any]] = {}
+        self._demand_cache = BoundedTTLCache(maxsize=2048, ttl_seconds=3600, copy_values=True)
+        self._research_cache = BoundedTTLCache(maxsize=160, ttl_seconds=1800, copy_values=True)
 
     def check_single_demand(self, catalog_code: int, item_type: str = "MATERIAL", months_back: int = 12) -> Dict[str, Any]:
         """
@@ -660,8 +663,9 @@ class PriceResearchController:
             max_win = 24
 
         cache_key = f"{orig_itype}:{catalog_code}:max{max_win}"
-        if cache_key in self._demand_cache:
-            return self._demand_cache[cache_key]
+        cached_dem = self._demand_cache.get(cache_key)
+        if cached_dem is not None:
+            return cached_dem
 
         end_date = date.today()
 
@@ -758,11 +762,11 @@ class PriceResearchController:
                 "sample_median": None,
             }
 
-        self._demand_cache[cache_key] = res_obj
+        self._demand_cache.set(cache_key, res_obj)
         return res_obj
 
     def check_12m_demand_batch(self, items: List[Dict[str, Any]], months_back: int = 12) -> Dict[str, Dict[str, Any]]:
-        """Executa verificação paralela de demanda (últimos 12 meses) para uma lista de códigos CATMAT/CATSER."""
+        """Executa verificação paralela de demanda para uma lista de códigos CATMAT/CATSER."""
         import concurrent.futures
 
         def _worker(it: Dict[str, Any]) -> Dict[str, Any]:
@@ -775,8 +779,8 @@ class PriceResearchController:
         if not valid_items:
             return out
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-            for r in executor.map(_worker, valid_items[:30]):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+            for r in executor.map(_worker, valid_items[:120]):
                 out[r["key"]] = r
         return out
 
@@ -803,12 +807,9 @@ class PriceResearchController:
             f"{(item_type or 'MATERIAL').upper()}:{catalog_code}:"
             f"{(target_supply_unit or '').upper()}:{months_back}:{uf or ''}:{uasg or ''}:fb{int(bool(allow_24m_fallback))}"
         )
-        if not hasattr(self, "_research_cache"):
-            self._research_cache = {}
         cached = self._research_cache.get(cache_key)
-        if cached and (time.time() - cached[0]) < 1800:
-            import copy
-            return copy.deepcopy(cached[1])
+        if cached is not None:
+            return cached
 
         result = self._execute_in65_research_uncached(
             catalog_code,
@@ -820,8 +821,7 @@ class PriceResearchController:
             allow_24m_fallback=allow_24m_fallback,
         )
         if result.get("status") in ("SUCCESS", "NO_DATA"):
-            import copy
-            self._research_cache[cache_key] = (time.time(), copy.deepcopy(result))
+            self._research_cache.set(cache_key, result)
         return result
 
     def _fetch_quotes_for_window(

@@ -34,12 +34,16 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional, Dict, Any
 
 
-def round_currency(val: float) -> float:
+def round_currency(val: Optional[float]) -> float:
     """Arredondamento financeiro padrão ABNT/TCU (4 casas decimais p/ unitário ou 2 p/ moeda)."""
+    if val is None or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
+        return 0.0
     return float(Decimal(str(val)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
 
 
-def round_2(val: float) -> float:
+def round_2(val: Optional[float]) -> float:
+    if val is None or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
+        return 0.0
     return float(Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
@@ -231,8 +235,10 @@ class IN65StatisticalEngine:
             return "CX"
         if raw in ("PCT", "PACOTE"):
             return "PCT"
-        if raw in ("SERV", "SERVIÇO", "SERVICO", "SV", ""):
-            return raw or "UN"
+        if raw in ("SERV", "SERVIÇO", "SERVICO", "SV", "UNIDADE DE SERVIÇO", "UNIDADE DE SERVICO"):
+            return "SERV"
+        if not raw:
+            return "UN"
         return raw
 
     def process_quotes(
@@ -400,6 +406,18 @@ class IN65StatisticalEngine:
                             purge_justification="Cotação validada dentro do intervalo estatístico de confiança (μ ± s).",
                         )
                     )
+            if not valid_list and stage_a_survivors:
+                # Salvaguarda matemática caso std_dev_multiplier < 1.0 descarte toda a amostra do Estágio A
+                purged_list = [p for p in purged_list if p.id_compra_item not in {s.id_compra_item for s in stage_a_survivors}]
+                for q in stage_a_survivors:
+                    valid_list.append(
+                        AuditedQuoteOutput(
+                            **asdict(q),
+                            is_outlier=False,
+                            purge_status="VALIDA",
+                            purge_justification="Cotação preservada por salvaguarda de amostra mínima pós-Estágio A.",
+                        )
+                    )
         else:
             # Se a amostra pós-Estágio A já tem CV <= 25% (homogênea), preserva todas as sobreviventes
             for q in stage_a_survivors:
@@ -519,8 +537,10 @@ class IN65StatisticalEngine:
             is_sel = q.get("is_selected", True)
             u_price = float(q.get("unit_price") or 0.0)
             status = q.get("purge_status") or "VALIDA"
-            if not is_sel or status != "VALIDA" or q.get("is_outlier", False):
-                if status == "VALIDA" and not is_sel:
+            if u_price <= 0 or not is_sel or status != "VALIDA" or q.get("is_outlier", False):
+                if u_price <= 0:
+                    status = "EXPURGADA_INEXEQUIVEL"
+                elif status == "VALIDA" and not is_sel:
                     status = "EXPURGADA_MANUAL"
                 just = q.get("purge_justification") or manual_curation_note or "Cotação desmarcada manualmente pelo analista técnico com fundamento no Art. 6º, § 2º da IN 65/2021."
                 q_copy = dict(q)

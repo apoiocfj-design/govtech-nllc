@@ -157,15 +157,19 @@ def _normalize_window_months(raw_months: int) -> int:
     return 48
 
 
-def _extract_hyperlinks_by_compra_key(pdf: pdfplumber.PDF) -> Dict[str, Dict[str, str]]:
+def _extract_pages_and_hyperlinks_single_pass(
+    pdf: pdfplumber.PDF,
+) -> Tuple[str, List[str], Dict[str, Dict[str, str]]]:
     """
-    Associa cada chave de compra (17 dígitos) a TODOS os links oficiais extraídos
-    das anotações do PDF: PNCP (`pncp_uri`), Comprasnet (`comprasnet_uri`),
-    Edital (`edital_uri`) e Ata SRP (`ata_uri`), inclusive quando a cotação quebra
-    entre páginas consecutivas.
+    Percorre todas as páginas do PDF em UMA ÚNICA PASSAGEM, extraindo texto,
+    coordenadas das chaves de 17 dígitos e anotações de hiperlink, chamando
+    `page.flush_cache()` ao final de cada página para manter o uso de RAM O(1)
+    mesmo em relatórios gigantes (200–400 páginas).
     """
     key_to_links: Dict[str, Dict[str, str]] = {}
     last_seen_key: Optional[str] = None
+    pages_text: List[str] = []
+    first_page_text = ""
 
     def _register(chave: str, uri: str) -> None:
         if not chave or not uri:
@@ -182,65 +186,78 @@ def _extract_hyperlinks_by_compra_key(pdf: pdfplumber.PDF) -> Dict[str, Dict[str
         elif "pncp_uri" not in bucket:
             bucket["pncp_uri"] = uri
 
-    for page in pdf.pages:
-        words = page.extract_words(use_text_flow=False) or []
-        key_positions: List[Tuple[float, str]] = []
-        for w in words:
-            txt = (w.get("text") or "").strip()
-            if re.fullmatch(r"\d{17}", txt):
-                key_positions.append((float(w.get("top", 0.0)), txt))
-        key_positions.sort(key=lambda item: item[0])
+    for idx_p, page in enumerate(pdf.pages):
+        try:
+            raw_txt = page.extract_text() or ""
+            if idx_p == 0:
+                first_page_text = raw_txt
+            pages_text.append(_clean_page_text(raw_txt))
 
-        links = page.hyperlinks or []
-        for lk in links:
-            uri = str(lk.get("uri") or "").strip()
-            if not uri or not uri.startswith("http"):
-                continue
+            links = page.hyperlinks or []
+            words = page.extract_words(use_text_flow=False) or [] if links or idx_p > 0 else []
+            key_positions: List[Tuple[float, str]] = []
+            if links:
+                for w in words:
+                    txt = (w.get("text") or "").strip()
+                    if re.fullmatch(r"\d{17}", txt):
+                        key_positions.append((float(w.get("top", 0.0)), txt))
+                key_positions.sort(key=lambda item: item[0])
+            else:
+                # Mesmo em páginas sem hiperlink, atualiza last_seen_key pelo texto extraído
+                for m_k in re.finditer(r"\b(\d{17})\b", raw_txt):
+                    last_seen_key = m_k.group(1)
 
-            # 1. Se a própria URL já traz a chave de 17 dígitos (comprasnet-web?compra=...)
-            m_direct = re.search(r"compra=(\d{17})", uri)
-            if m_direct:
-                _register(m_direct.group(1), uri)
-                continue
-
-            # 2. Se a URL traz UASG + modalidade + número (Download.asp ou arp-item)
-            m_dl = re.search(r"coduasg=(\d{6})&numprp=(\d{5,9})&modprp=(\d{1,2})", uri, re.I)
-            if m_dl:
-                uasg6, numprp, modp = m_dl.group(1), m_dl.group(2), m_dl.group(3).zfill(2)
-                if len(numprp) == 9:
-                    _register(f"{uasg6}{modp}{numprp}", uri)
-                    continue
-            m_arp = re.search(r"arp-item/(\d{6})/(\d{1,2})/(\d{5,9})/", uri, re.I)
-            if m_arp:
-                uasg6, modp, numprp = m_arp.group(1), m_arp.group(2).zfill(2), m_arp.group(3)
-                if len(numprp) == 9:
-                    _register(f"{uasg6}{modp}{numprp}", uri)
+            for lk in links:
+                uri = str(lk.get("uri") or "").strip()
+                if not uri or not uri.startswith("http"):
                     continue
 
-            # 3. Associação espacial por coordenada vertical (incluindo quebra de página)
-            lk_top = float(lk.get("top", 0.0))
-            matched_key: Optional[str] = None
-            if key_positions:
-                if lk_top < key_positions[0][0] - 15.0 and last_seen_key:
+                m_direct = re.search(r"compra=(\d{17})", uri)
+                if m_direct:
+                    _register(m_direct.group(1), uri)
+                    continue
+
+                m_dl = re.search(r"coduasg=(\d{6})&numprp=(\d{5,9})&modprp=(\d{1,2})", uri, re.I)
+                if m_dl:
+                    uasg6, numprp, modp = m_dl.group(1), m_dl.group(2), m_dl.group(3).zfill(2)
+                    if len(numprp) == 9:
+                        _register(f"{uasg6}{modp}{numprp}", uri)
+                        continue
+                m_arp = re.search(r"arp-item/(\d{6})/(\d{1,2})/(\d{5,9})/", uri, re.I)
+                if m_arp:
+                    uasg6, modp, numprp = m_arp.group(1), m_arp.group(2).zfill(2), m_arp.group(3)
+                    if len(numprp) == 9:
+                        _register(f"{uasg6}{modp}{numprp}", uri)
+                        continue
+
+                lk_top = float(lk.get("top", 0.0))
+                matched_key: Optional[str] = None
+                if key_positions:
+                    if lk_top < key_positions[0][0] - 15.0 and last_seen_key:
+                        matched_key = last_seen_key
+                    else:
+                        for idx_k, (k_top, k_val) in enumerate(key_positions):
+                            next_top = key_positions[idx_k + 1][0] if idx_k + 1 < len(key_positions) else 999999.0
+                            if k_top - 15.0 <= lk_top < next_top - 5.0:
+                                matched_key = k_val
+                                break
+                        if not matched_key:
+                            matched_key = min(key_positions, key=lambda kp: abs(kp[0] - lk_top))[1]
+                elif last_seen_key:
                     matched_key = last_seen_key
-                else:
-                    for idx_k, (k_top, k_val) in enumerate(key_positions):
-                        next_top = key_positions[idx_k + 1][0] if idx_k + 1 < len(key_positions) else 999999.0
-                        if k_top - 15.0 <= lk_top < next_top - 5.0:
-                            matched_key = k_val
-                            break
-                    if not matched_key:
-                        matched_key = min(key_positions, key=lambda kp: abs(kp[0] - lk_top))[1]
-            elif last_seen_key:
-                matched_key = last_seen_key
 
-            if matched_key:
-                _register(matched_key, uri)
+                if matched_key:
+                    _register(matched_key, uri)
 
-        if key_positions:
-            last_seen_key = key_positions[-1][1]
+            if key_positions:
+                last_seen_key = key_positions[-1][1]
+        finally:
+            try:
+                page.flush_cache()
+            except Exception:
+                pass
 
-    return key_to_links
+    return first_page_text, pages_text, key_to_links
 
 
 def _clean_page_text(text: str) -> str:
@@ -411,9 +428,11 @@ def _parse_single_quote_block(
     supply_unit = item_meta["unit"]
     buyer_org_lines: List[str] = []
 
-    m_row = re.search(
-        r"(?:i?\d+)\s+(I{1,3}|IV|V)\s+(.+?)\s+(\d+(?:[.,]\d+)?)\s+(\S+)\s+R\$\s*[\d\.]+,\d{2,4}",
-        top_part.replace("\n", " "),
+    top_flat = re.sub(r"\s+", " ", top_part).strip()[:500]
+    before_rs = top_flat.split("R$", 1)[0].strip()
+    m_row = re.match(
+        r"^(?:i?\d+)\s+(I{1,3}|IV|V)\s+(.+)\s+(\d+(?:[.,]\d+)?)\s+([^\s\d]+)$",
+        before_rs,
     )
     if m_row:
         inciso_roman = m_row.group(1).strip().upper()
@@ -421,11 +440,10 @@ def _parse_single_quote_block(
         qty_homolog = max(1.0, _parse_br_number(m_row.group(3)))
         supply_unit = _normalize_unit(m_row.group(4))
     else:
-        # Fallback mais flexível se o nome quebrar em várias linhas
-        m_inc = re.search(r"\b(?:i?\d+)\s+(I{1,3}|IV|V)\b", top_part)
+        m_inc = re.search(r"\b(?:i?\d+)\s+(I{1,3}|IV|V)\b", before_rs)
         if m_inc:
             inciso_roman = m_inc.group(1).strip().upper()
-        m_qu = re.search(r"(\d+(?:[.,]\d+)?)\s+([A-Za-zÀ-ÿ]+)\s+R\$", top_part)
+        m_qu = re.search(r"(\d+(?:[.,]\d+)?)\s+([A-Za-zÀ-ÿ]+)\s*$", before_rs)
         if m_qu:
             qty_homolog = max(1.0, _parse_br_number(m_qu.group(1)))
             supply_unit = _normalize_unit(m_qu.group(2))
@@ -495,19 +513,20 @@ def _parse_single_quote_block(
 
     m_cnpj = re.search(r"(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2})", forn_flat)
     if not m_cnpj:
-        # Caso pdfplumber tenha colocado Marca/Modalidade entre "XX.XXX.XXX/XXXX-" e o dígito verificador "XX"
-        m_cnpj_split = re.search(r"(\d{2}\.\d{3}\.\d{3}/\d{4}-)\s*(.+?)\s+(\d{2})(?:\s|$)", forn_flat)
-        if m_cnpj_split:
-            supplier_cnpj = m_cnpj_split.group(1) + m_cnpj_split.group(3)
-            # Reconstroi forn_flat sem o prefixo/sufixo do CNPJ para extrair nome e marca
-            before_c = forn_flat[: m_cnpj_split.start()].strip()
-            mid_c = m_cnpj_split.group(2).strip()
-            after_c = forn_flat[m_cnpj_split.end() :].strip()
-            if before_c:
-                supplier_name = before_c[:160]
-            # Remove modalidade da parte de marca/modelo
-            brand_raw = re.sub(r"\b(Pregão|Dispensa|Inexigibilidade|Concorrência|Leilão|Diálogo Competitivo)\b", "", f"{mid_c} {after_c}", flags=re.I)
-            brand = re.sub(r"\s+", " ", brand_raw).strip(" -")[:80]
+        # Caso pdfplumber tenha colocado Marca/Modalidade entre "XX.XXX.XXX/XXXX-" e o dígito verificador "XX" (linear O(N))
+        m_prefix = re.search(r"(\d{2}\.\d{3}\.\d{3}/\d{4}-)", forn_flat)
+        if m_prefix:
+            tail_str = forn_flat[m_prefix.end():].strip()
+            m_tail_dv = re.search(r"^([^\n]{1,140}?)\s+(\d{2})(?:\s|$)", tail_str)
+            if m_tail_dv:
+                supplier_cnpj = m_prefix.group(1) + m_tail_dv.group(2)
+                before_c = forn_flat[: m_prefix.start()].strip()
+                mid_c = m_tail_dv.group(1).strip()
+                after_c = tail_str[m_tail_dv.end():].strip()
+                if before_c:
+                    supplier_name = before_c[:160]
+                brand_raw = re.sub(r"\b(Pregão|Dispensa|Inexigibilidade|Concorrência|Leilão|Diálogo Competitivo)\b", "", f"{mid_c} {after_c}", flags=re.I)
+                brand = re.sub(r"\s+", " ", brand_raw).strip(" -")[:80]
     if m_cnpj:
         supplier_cnpj = m_cnpj.group(1)
         before_cnpj = forn_flat[: m_cnpj.start()].strip()
@@ -530,12 +549,14 @@ def _parse_single_quote_block(
 
     buyer_uf = "BR"
     municipio = ""
-    m_uf = re.search(r"UF / Município.*?\n\s*([A-Z]{2})/([^\n]+)", after_idx, re.S)
-    if m_uf:
-        buyer_uf = m_uf.group(1).strip().upper()
-        mun_raw = m_uf.group(2).strip()
-        # Município costuma vir antes de logradouro/CEP
-        municipio = re.split(r"\s{2,}|\s+(?:Rua|Avenida|Av\.|Rodovia|Estrada|Praça|Alameda|Travessa|\d{5,8})\b", mun_raw, maxsplit=1)[0].strip()[:80]
+    uf_pos = after_idx.find("UF / Município")
+    if uf_pos != -1:
+        uf_slice = after_idx[uf_pos : uf_pos + 260]
+        m_uf = re.search(r"\n\s*([A-Z]{2})/([^\n]+)", uf_slice)
+        if m_uf:
+            buyer_uf = m_uf.group(1).strip().upper()
+            mun_raw = m_uf.group(2).strip()
+            municipio = re.split(r"\s{2,}|\s+(?:Rua|Avenida|Av\.|Rodovia|Estrada|Praça|Alameda|Travessa|\d{5,8})\b", mun_raw, maxsplit=1)[0].strip()[:80]
 
     # 6. Nome do Órgão Comprador
     buyer_org_name = nome_uasg or (" ".join(buyer_org_lines).replace(" - Compras.gov.br", "").replace(" - Compras. gov.br", "").strip()) or f"UASG {buyer_uasg}"
@@ -758,17 +779,15 @@ def parse_gov_price_research_pdf(
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         if not pdf.pages:
             raise ValueError("O arquivo PDF não contém páginas legíveis.")
-        first_page_text = pdf.pages[0].extract_text() or ""
+        first_page_text, pages_text, key_to_url = _extract_pages_and_hyperlinks_single_pass(pdf)
         if "Relatório de pesquisa de preço" not in first_page_text and "Itens cotados" not in first_page_text:
             raise ValueError(
                 "O PDF enviado não parece ser um 'Relatório de pesquisa de preço — Relatório Detalhado' "
                 "exportado do Compras.gov.br."
             )
         pdf_meta = _parse_header_metadata(first_page_text)
-        key_to_url = _extract_hyperlinks_by_compra_key(pdf)
-
-        pages_text = [_clean_page_text(p.extract_text() or "") for p in pdf.pages]
         full_text = "\n".join(pages_text)
+        del pages_text
 
     # Divide o documento em blocos por 'Item: N'
     item_splits = list(re.finditer(r"(?m)^Item:\s*(\d+)\s*$", full_text))

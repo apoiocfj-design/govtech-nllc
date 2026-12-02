@@ -100,6 +100,11 @@ def extract_lossless_dossier_text(file_bytes: bytes, filename: str = "Autos.pdf"
                                 chunks.extend(clean_rows)
                     except Exception:
                         pass
+                    finally:
+                        try:
+                            page.flush_cache()
+                        except Exception:
+                            pass
             return "\n".join(chunks)
         except Exception:
             pass
@@ -1159,12 +1164,12 @@ def run_gemini_deep_audit(
     )
 
     candidate_models: List[str] = []
-    for m in [model_name, "gemini-3.5-flash-lite", "gemini-3.8-flash"]:
+    for m in [model_name, "gemini-2.5-flash", "gemini-2.0-flash"]:
         m_clean = (m or "").strip()
-        if m_clean and m_clean not in ("gemini-2.5-flash", "gemini-2.0-flash") and m_clean not in candidate_models:
+        if m_clean and m_clean not in candidate_models:
             candidate_models.append(m_clean)
     if not candidate_models:
-        candidate_models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+        candidate_models = ["gemini-2.5-flash", "gemini-2.0-flash"]
 
     for m_try in candidate_models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{m_try}:generateContent?key={api_key}"

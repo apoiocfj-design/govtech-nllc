@@ -256,19 +256,21 @@ def build_irp_oficio_pdf_bytes(payload: Dict[str, Any]) -> bytes:
     st_left = ParagraphStyle("Left", parent=styles["Normal"], fontName="Helvetica", fontSize=9.5, leading=13, alignment=TA_LEFT, spaceAfter=6)
     st_cell = ParagraphStyle("Cell", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10)
 
+    from xml.sax.saxutils import escape as _xe
+
     story: List[Any] = [
-        Paragraph(ctx["om_solicitante"].upper(), st_hdr),
-        Paragraph("PLANEJAMENTO DA CONTRATAÇÃO — LEI Nº 14.133/2021 & DECRETO Nº 11.462/2023", st_sub),
-        Paragraph(ctx["titulo_doc"], st_title),
-        Paragraph(f"Em {ctx['now_str']}.", st_right),
+        Paragraph(_xe(ctx["om_solicitante"].upper()), st_hdr),
+        Paragraph("PLANEJAMENTO DA CONTRATAÇÃO — LEI Nº 14.133/2021 &amp; DECRETO Nº 11.462/2023", st_sub),
+        Paragraph(_xe(ctx["titulo_doc"]), st_title),
+        Paragraph(f"Em {_xe(ctx['now_str'])}.", st_right),
         Paragraph(
             f"<b>Ao Senhor(a) Ordenador de Despesas / Autoridade Competente</b><br/>"
-            f"{ctx['orgao_gerenciador']}<br/>"
-            f"{('Unidade Gerenciadora: ' + ctx['unidade_gerenciadora'] + '<br/>') if ctx['unidade_gerenciadora'] else ''}"
-            f"CNPJ: {ctx['cnpj_gerenciador']} | Localidade: {ctx['municipio_gerenciador']}/{ctx['uf_gerenciador']}",
+            f"{_xe(ctx['orgao_gerenciador'])}<br/>"
+            f"{('Unidade Gerenciadora: ' + _xe(ctx['unidade_gerenciadora']) + '<br/>') if ctx['unidade_gerenciadora'] else ''}"
+            f"CNPJ: {_xe(ctx['cnpj_gerenciador'])} | Localidade: {_xe(ctx['municipio_gerenciador'])}/{_xe(ctx['uf_gerenciador'])}",
             st_left,
         ),
-        Paragraph(f"<b>Assunto:</b> {ctx['assunto']}", st_left),
+        Paragraph(f"<b>Assunto:</b> {_xe(ctx['assunto'])}", st_left),
         Paragraph("<b>Referência Legal:</b> Art. 86, § 2º e § 3º da Lei nº 14.133/2021 e Decreto Federal nº 11.462/2023.", st_left),
         Spacer(1, 4),
     ]
@@ -276,16 +278,16 @@ def build_irp_oficio_pdf_bytes(payload: Dict[str, Any]) -> bytes:
     if ctx["is_carona"]:
         story.append(Paragraph(
             f"1. Cumprimentando-o(a) cordialmente, solicito a Vossa Senhoria autorização para que "
-            f"<b>{ctx['om_solicitante']}</b> realize <b>ADESÃO (órgão não participante / carona)</b> à Ata de Registro "
-            f"de Preços vinculada à contratação identificada no PNCP sob o nº <b>{ctx['pncp_id']}</b>, "
-            f"cujo objeto é: \"{ctx['objeto']}\".",
+            f"<b>{_xe(ctx['om_solicitante'])}</b> realize <b>ADESÃO (órgão não participante / carona)</b> à Ata de Registro "
+            f"de Preços vinculada à contratação identificada no PNCP sob o nº <b>{_xe(ctx['pncp_id'])}</b>, "
+            f"cujo objeto é: \"{_xe(ctx['objeto'])}\".",
             st_body,
         ))
     else:
         story.append(Paragraph(
-            f"1. Cumprimentando-o(a) cordialmente, manifesto formalmente o interesse de <b>{ctx['om_solicitante']}</b> "
+            f"1. Cumprimentando-o(a) cordialmente, manifesto formalmente o interesse de <b>{_xe(ctx['om_solicitante'])}</b> "
             f"em figurar como <b>ÓRGÃO PARTICIPANTE</b> na Intenção de Registro de Preços (IRP) identificada no PNCP "
-            f"sob o nº <b>{ctx['pncp_id']}</b>, cujo objeto é: \"{ctx['objeto']}\".",
+            f"sob o nº <b>{_xe(ctx['pncp_id'])}</b>, cujo objeto é: \"{_xe(ctx['objeto'])}\".",
             st_body,
         ))
 
@@ -303,8 +305,8 @@ def build_irp_oficio_pdf_bytes(payload: Dict[str, Any]) -> bytes:
         for it in ctx["itens"]:
             tdata.append([
                 str(it["num"]),
-                Paragraph(it["desc"], st_cell),
-                it["unid"],
+                Paragraph(_xe(it["desc"]), st_cell),
+                str(it["unid"]),
                 f"{it['qtd']:g}",
                 _fmt_brl(it["vu"]) if it["vu"] > 0 else "A cotar",
             ])

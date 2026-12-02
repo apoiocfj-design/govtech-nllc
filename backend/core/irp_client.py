@@ -25,9 +25,14 @@ HEADERS = {
     "Origin": "https://pncp.gov.br",
 }
 
-# Cache em memória para buscas e detalhes com TTL de 5 minutos
-_IRP_SEARCH_CACHE: Dict[str, Any] = {}
-_IRP_DETAIL_CACHE: Dict[str, Any] = {}
+try:
+    from core.ttl_cache import BoundedTTLCache
+except ImportError:
+    from ttl_cache import BoundedTTLCache
+
+# Cache em memória Thread-Safe para buscas e detalhes com TTL de 5 minutos
+_IRP_SEARCH_CACHE = BoundedTTLCache(maxsize=256, ttl_seconds=300, copy_values=True)
+_IRP_DETAIL_CACHE = BoundedTTLCache(maxsize=256, ttl_seconds=300, copy_values=True)
 CACHE_TTL_SECONDS = 300
 
 VALID_UFS = {
@@ -374,8 +379,8 @@ def search_irps(
 
     cache_key = f"{q_clean.lower()}|{status_clean}|{uf_clean}|{esfera_clean}|{pagina_num}|{tam_pagina_num}"
     cached = _IRP_SEARCH_CACHE.get(cache_key)
-    if cached and (time.time() - cached["timestamp"] < CACHE_TTL_SECONDS):
-        return cached["data"]
+    if cached is not None:
+        return cached
 
     def _matches_esfera(it: Dict[str, Any]) -> bool:
         if not esfera_clean:
@@ -559,7 +564,7 @@ def search_irps(
             "is_edital_mode": is_srp_edital,
             "items": formatted_items,
         }
-        _IRP_SEARCH_CACHE[cache_key] = {"timestamp": time.time(), "data": out}
+        _IRP_SEARCH_CACHE.set(cache_key, out)
         return out
 
     except Exception as primary_exc:
@@ -576,7 +581,7 @@ def search_irps(
                 "is_edital_mode": True,
                 "items": fb["items"],
             }
-            _IRP_SEARCH_CACHE[cache_key] = {"timestamp": time.time(), "data": out}
+            _IRP_SEARCH_CACHE.set(cache_key, out)
             return out
         except Exception as fb_exc:
             return {
@@ -614,8 +619,8 @@ def get_irp_detail(
 
     cache_key = f"{cnpj_clean}_{ano_clean}_{seq_clean}_{doc_type_clean}"
     cached = _IRP_DETAIL_CACHE.get(cache_key)
-    if cached and (time.time() - cached["timestamp"] < CACHE_TTL_SECONDS):
-        return cached["data"]
+    if cached is not None:
+        return cached
 
     try:
         header_data: Dict[str, Any] = {}
@@ -779,7 +784,7 @@ def get_irp_detail(
             "link_oficial_pncp": link_oficial,
             "link_plataforma_origem": header_data.get("urlPlataformaOrigem") or header_data.get("linkSistemaOrigem") or "",
         }
-        _IRP_DETAIL_CACHE[cache_key] = {"timestamp": time.time(), "data": out}
+        _IRP_DETAIL_CACHE.set(cache_key, out)
         return out
     except Exception as exc:
         return {
