@@ -2856,9 +2856,9 @@ def build_consolidated_suppliers_dossier_pdf_bytes(
     em um único Dossiê de Regularidade Fiscal, Trabalhista e Sancionatória (Art. 68 e 156 NLLC).
     """
     try:
-        from sanctions_checker import check_supplier_full_compliance
+        from sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
     except ImportError:
-        from core.sanctions_checker import check_supplier_full_compliance
+        from core.sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
 
     unique_suppliers: Dict[str, Dict[str, Any]] = {}
     for idx, item in enumerate(items_results, start=1):
@@ -2915,45 +2915,55 @@ def build_consolidated_suppliers_dossier_pdf_bytes(
     ]
     rows_data = [headers]
 
-    for s_idx, (clean_cnpj, info) in enumerate(list(unique_suppliers.items())[:500], start=1):
-        comp = check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
+    suppliers_slice = list(unique_suppliers.items())[:500]
+    batch_comp_map = check_suppliers_compliance_batch(
+        [(c, info["name"]) for c, info in suppliers_slice],
+        max_workers=8,
+    )
+
+    for s_idx, (clean_cnpj, info) in enumerate(suppliers_slice, start=1):
+        comp = batch_comp_map.get(clean_cnpj) or check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
         cert_objs = {c.get("id"): c for c in (comp.get("dossie_certidoes") or [])}
 
-        def _pdf_cert_cell(cid: str, fallback_st: str = "REGULAR") -> Paragraph:
+        def _pdf_cert_cell(cid: str, fallback_st: str = "NÃO INF. SICAF") -> Paragraph:
             cobj = cert_objs.get(cid) or {}
             st = str(cobj.get("status") or fallback_st).replace("_", " ")
-            if "HABILITADO" in st.upper():
-                st = "HABILITADO (I-VI)"
             val = str(cobj.get("data_validade") or "").strip()
-            is_bad = bool(cobj.get("is_vencida")) or ("VENCID" in st.upper()) or ("BLOQUEAD" in st.upper())
-            st_color = "#991b1b" if is_bad else "#065f46"
+            link_url = str(cobj.get("link_oficial") or "").strip()
+            link_lbl = str(cobj.get("link_label") or "Fonte Oficial").replace("↗", "").strip()
+            st_up = st.upper()
+            is_bad = bool(cobj.get("is_vencida")) or ("VENCID" in st_up) or ("BLOQUEAD" in st_up) or ("IMPEDID" in st_up)
+            is_unverified = ("NÃO INF" in st_up) or ("NÃO LOCALIZADO" in st_up)
+            st_color = "#991b1b" if is_bad else ("#475569" if is_unverified else "#065f46")
+
+            lines = [f"<font color='{st_color}'><b>{_x(st)}</b></font>"]
             if val and val.lower() != "bloqueado":
-                prefix_lbl = "Venc:" if is_bad else "Val:"
-                return Paragraph(
-                    f"<font color='{st_color}'><b>{_x(st)}</b></font><br/><font size='5.8' color='#475569'>{prefix_lbl} {_x(val)}</font>",
-                    cell_ctr,
-                )
-            return Paragraph(f"<font color='{st_color}'><b>{_x(st)}</b></font>", cell_ctr)
+                prefix_lbl = "Venc:" if is_bad else ("Cons:" if cid == "sicaf" else "Val:")
+                lines.append(f"<font size='5.6' color='#475569'>{prefix_lbl} {_x(val)}</font>")
+            if link_url and link_url.startswith("http"):
+                lines.append(f"<a href='{_x(link_url)}' color='#1d4ed8'><font size='5.4'><u>{_x(link_lbl)}</u></font></a>")
+            return Paragraph("<br/>".join(lines), cell_ctr)
 
         ceis_obj = cert_objs.get("ceis") or {}
         cons_dt = str(ceis_obj.get("data_emissao") or ceis_obj.get("data_validade") or "").strip()
+        transp_url = str(ceis_obj.get("link_oficial") or f"https://portaldatransparencia.gov.br/pessoa-juridica/{clean_cnpj}")
         if not comp.get("has_sanctions"):
-            sanc_para = Paragraph(
-                f"<font color='#065f46'><b>NADA CONSTA</b></font>"
-                + (f"<br/><font size='5.8' color='#475569'>Cons: {_x(cons_dt)}</font>" if cons_dt else ""),
-                cell_ctr,
-            )
+            sanc_lines = ["<font color='#065f46'><b>NADA CONSTA</b></font>"]
+            if cons_dt:
+                sanc_lines.append(f"<font size='5.6' color='#475569'>Cons: {_x(cons_dt)}</font>")
+            sanc_lines.append(f"<a href='{_x(transp_url)}' color='#1d4ed8'><font size='5.4'><u>Transparência</u></font></a>")
+            sanc_para = Paragraph("<br/>".join(sanc_lines), cell_ctr)
         else:
             s0 = (comp.get("sanctions") or [{}])[0]
             vig = str(s0.get("vigencia") or "").strip()
-            sanc_para = Paragraph(
-                f"<font color='#991b1b'><b>IMPEDIDO</b></font>"
-                + (f"<br/><font size='5.8' color='#991b1b'>{_x(vig)}</font>" if vig else ""),
-                cell_ctr,
-            )
+            sanc_lines = ["<font color='#991b1b'><b>IMPEDIDO</b></font>"]
+            if vig:
+                sanc_lines.append(f"<font size='5.6' color='#991b1b'>{_x(vig)}</font>")
+            sanc_lines.append(f"<a href='{_x(transp_url)}' color='#1d4ed8'><font size='5.4'><u>Transparência</u></font></a>")
+            sanc_para = Paragraph("<br/>".join(sanc_lines), cell_ctr)
 
-        sit = "REGULAR" if comp.get("is_eligible") else "IRREGULAR"
-        sit_color = "#065f46" if comp.get("is_eligible") else "#991b1b"
+        sit = str(comp.get("situacao_sanconatoria") or ("REGULAR" if comp.get("is_eligible") else "IRREGULAR"))
+        sit_color = "#065f46" if sit == "REGULAR" else ("#991b1b" if sit == "IRREGULAR" else "#92400e")
         itens_str = ", ".join(str(x) for x in info["items"])
         rows_data.append([
             Paragraph(str(s_idx), cell_ctr),
@@ -2964,7 +2974,7 @@ def build_consolidated_suppliers_dossier_pdf_bytes(
             _pdf_cert_cell("fgts"),
             _pdf_cert_cell("cndt"),
             sanc_para,
-            _pdf_cert_cell("sicaf", "HABILITADO (I-VI)"),
+            _pdf_cert_cell("sicaf", "NÃO LOCALIZADO"),
             Paragraph(f"<font color='{sit_color}'><b>{_x(sit)}</b></font>", cell_ctr),
         ])
 
@@ -3604,9 +3614,9 @@ def build_supplier_compliance_dossier_docx_bytes(
     dos Fornecedores participantes da pesquisa de preços (Art. 68 e 156 da Lei nº 14.133/2021).
     """
     try:
-        from sanctions_checker import check_supplier_full_compliance
+        from sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
     except ImportError:
-        from core.sanctions_checker import check_supplier_full_compliance
+        from core.sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
 
     doc = docx.Document()
     for section in doc.sections:
@@ -3913,9 +3923,9 @@ def build_supplier_compliance_dossier_pdf_bytes(
     dos Fornecedores participantes da pesquisa de preços (Art. 68 e 156 da Lei nº 14.133/2021).
     """
     try:
-        from sanctions_checker import check_supplier_full_compliance
+        from sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
     except ImportError:
-        from core.sanctions_checker import check_supplier_full_compliance
+        from core.sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(

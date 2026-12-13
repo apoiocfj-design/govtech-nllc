@@ -1514,9 +1514,9 @@ def build_consolidated_suppliers_dossier_docx_bytes(
     Fundamento: Art. 68 e Art. 156 da Lei nº 14.133/2021.
     """
     try:
-        from sanctions_checker import check_supplier_full_compliance
+        from sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
     except ImportError:
-        from core.sanctions_checker import check_supplier_full_compliance
+        from core.sanctions_checker import check_supplier_full_compliance, check_suppliers_compliance_batch
 
     unique_suppliers: Dict[str, Dict[str, Any]] = {}
     for idx, item in enumerate(items_results, start=1):
@@ -1587,65 +1587,122 @@ def build_consolidated_suppliers_dossier_docx_bytes(
                 r.font.size = Pt(7.8)
                 r.font.color.rgb = RGBColor(255, 255, 255)
 
+    def _add_docx_link(paragraph, url: str, label: str) -> None:
+        if not url or not url.startswith("http"):
+            return
+        part = paragraph.part
+        r_id = part.relate_to(
+            url,
+            docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK,
+            is_external=True,
+        )
+        hl = OxmlElement("w:hyperlink")
+        hl.set(qn("r:id"), r_id)
+        new_run = OxmlElement("w:r")
+        rPr = OxmlElement("w:rPr")
+        c_el = OxmlElement("w:color")
+        c_el.set(qn("w:val"), "1D4ED8")
+        rPr.append(c_el)
+        u_el = OxmlElement("w:u")
+        u_el.set(qn("w:val"), "single")
+        rPr.append(u_el)
+        sz_el = OxmlElement("w:sz")
+        sz_el.set(qn("w:val"), "12")
+        rPr.append(sz_el)
+        new_run.append(rPr)
+        t_el = OxmlElement("w:t")
+        t_el.text = label
+        new_run.append(t_el)
+        hl.append(new_run)
+        paragraph._p.append(hl)
+
+    suppliers_slice = list(unique_suppliers.items())[:500]
+    batch_comp_map = check_suppliers_compliance_batch(
+        [(c, info["name"]) for c, info in suppliers_slice],
+        max_workers=8,
+    )
+
     reg_count = 0
     irreg_count = 0
-    for s_idx, (clean_cnpj, info) in enumerate(list(unique_suppliers.items())[:500], start=1):
-        comp = check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
+    for s_idx, (clean_cnpj, info) in enumerate(suppliers_slice, start=1):
+        comp = batch_comp_map.get(clean_cnpj) or check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
         cert_map = {c.get("id"): c for c in (comp.get("dossie_certidoes") or [])}
-        sanctions_ok = "NADA CONSTA" if not comp.get("has_sanctions") else "IMPEDIDO"
         is_ok = bool(comp.get("is_eligible"))
         if is_ok:
             reg_count += 1
         else:
             irreg_count += 1
-        sit = "REGULAR" if is_ok else "ATENÇÃO / IRREGULAR"
+        sit = str(comp.get("situacao_sanconatoria") or ("REGULAR" if is_ok else "IRREGULAR"))
 
-        def _fmt_cert(cid: str, fallback_st: str = "REGULAR") -> str:
+        def _cert_tuple(cid: str, fallback_st: str = "NÃO INF. SICAF"):
             cobj = cert_map.get(cid) or {}
             st = str(cobj.get("status") or fallback_st).replace("_", " ")
-            if "HABILITADO" in st.upper():
-                st = "HABILITADO (I-VI)"
             val = str(cobj.get("data_validade") or "").strip()
             is_bad = bool(cobj.get("is_vencida")) or ("VENCID" in st.upper()) or ("BLOQUEAD" in st.upper())
+            dt_line = ""
             if val and val.lower() != "bloqueado":
-                prefix_lbl = "Venc:" if is_bad else "Val:"
-                return f"{st}\n{prefix_lbl} {val}"
-            return st
+                prefix_lbl = "Venc:" if is_bad else ("Cons:" if cid == "sicaf" else "Val:")
+                dt_line = f"{prefix_lbl} {val}"
+            url = str(cobj.get("link_oficial") or "").strip()
+            lbl = str(cobj.get("link_label") or "Fonte Oficial").strip()
+            return (st, dt_line, url, lbl, is_bad)
 
         ceis_obj = cert_map.get("ceis") or {}
         cons_dt = str(ceis_obj.get("data_emissao") or ceis_obj.get("data_validade") or "").strip()
+        transp_url = str(ceis_obj.get("link_oficial") or f"https://portaldatransparencia.gov.br/pessoa-juridica/{clean_cnpj}")
         if not comp.get("has_sanctions"):
-            sanctions_cell = f"NADA CONSTA\nCons: {cons_dt}" if cons_dt else "NADA CONSTA"
+            sanc_tuple = ("NADA CONSTA", f"Cons: {cons_dt}" if cons_dt else "", transp_url, "Transparência ↗", False)
         else:
             s0 = (comp.get("sanctions") or [{}])[0]
-            vig = str(s0.get("vigencia") or "").strip()
-            sanctions_cell = f"IMPEDIDO\n{vig}" if vig else "IMPEDIDO"
+            sanc_tuple = ("IMPEDIDO", str(s0.get("vigencia") or "").strip(), transp_url, "Transparência ↗", True)
 
         rc = tbl.add_row().cells
-        vals = [
-            str(s_idx),
-            comp.get("cnpj") or clean_cnpj,
-            info["name"][:58],
-            ", ".join(str(x) for x in info["items"]),
-            _fmt_cert("receita_federal"),
-            _fmt_cert("fgts"),
-            _fmt_cert("cndt"),
-            sanctions_cell,
-            _fmt_cert("sicaf", "HABILITADO (I-VI)"),
-            sit,
-        ]
-        for ci, v in enumerate(vals):
-            rc[ci].text = v
+        plain_cols = {
+            0: str(s_idx),
+            1: comp.get("cnpj") or clean_cnpj,
+            2: info["name"][:58],
+            3: ", ".join(str(x) for x in info["items"]),
+            9: sit,
+        }
+        link_cols = {
+            4: _cert_tuple("receita_federal"),
+            5: _cert_tuple("fgts"),
+            6: _cert_tuple("cndt"),
+            7: sanc_tuple,
+            8: _cert_tuple("sicaf", "NÃO LOCALIZADO"),
+        }
+
+        for ci in range(10):
             if not is_ok:
                 _set_cell_shading(rc[ci], "FEE2E2")
             elif s_idx % 2 == 0:
                 _set_cell_shading(rc[ci], "F8FAFC")
-            for p in rc[ci].paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.LEFT if ci == 2 else WD_ALIGN_PARAGRAPH.CENTER
-                for r in p.runs:
-                    r.font.size = Pt(7.3)
-                    if ci == 9:
-                        r.bold = True
+
+            p = rc[ci].paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if ci == 2 else WD_ALIGN_PARAGRAPH.CENTER
+            if ci in plain_cols:
+                r = p.add_run(plain_cols[ci])
+                r.font.size = Pt(7.3)
+                if ci == 9:
+                    r.bold = True
+            else:
+                st_txt, dt_txt, url_txt, lbl_txt, is_bad = link_cols[ci]
+                r_st = p.add_run(st_txt)
+                r_st.bold = True
+                r_st.font.size = Pt(7.0)
+                if is_bad:
+                    r_st.font.color.rgb = RGBColor(153, 27, 27)
+                elif "NÃO INF" in st_txt.upper() or "NÃO LOCALIZADO" in st_txt.upper():
+                    r_st.font.color.rgb = RGBColor(71, 85, 105)
+                else:
+                    r_st.font.color.rgb = RGBColor(6, 95, 70)
+                if dt_txt:
+                    r_dt = p.add_run(f"\n{dt_txt}")
+                    r_dt.font.size = Pt(6.3)
+                    r_dt.font.color.rgb = RGBColor(71, 85, 105)
+                if url_txt:
+                    p.add_run("\n").font.size = Pt(5.5)
+                    _add_docx_link(p, url_txt, lbl_txt)
 
     if not unique_suppliers:
         rc = tbl.add_row().cells

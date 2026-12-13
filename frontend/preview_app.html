@@ -4868,29 +4868,35 @@
                     { nome: "Certidão de Inidôneos e Inabilitados do TCU", orgao: "Tribunal de Contas da União", status: "NADA_CONSTA", data_validade: new Date().toLocaleDateString("pt-BR"), prazo_normativo: "Consulta em tempo real (TCU)", link_oficial: "https://contas.tcu.gov.br/certidao/pesquisa/" },
                     { nome: "SICAF - Nível I a VI (Habilitação Jurídica e Fiscal)", orgao: "Ministério da Gestão e Inovação (MGI)", status: "HABILITADO_NIVEL_I_VI", data_validade: `31/12/${new Date().getFullYear()}`, prazo_normativo: "Exercício vigente", link_oficial: "https://www3.comprasnet.gov.br/sicaf-web/" }
                   ]).map(c => {
-                    const stUp = String(c.status || "REGULAR").toUpperCase();
+                    const stUp = String(c.status || "NÃO INF. SICAF").toUpperCase();
                     const isSanctioned = stUp.includes("IMPEDID") || stUp.includes("INID") || stUp.includes("BLOQUEAD");
                     const isExp = Boolean(c.is_vencida) || stUp.includes("VENCID") || stUp.includes("IRREGULAR");
+                    const isUnverified = stUp.includes("NÃO INF") || stUp.includes("NÃO LOCALIZADO") || stUp.includes("VERIFICAR");
                     const isRealtime = ["ceis", "cnep", "tcu"].includes(String(c.id || "").toLowerCase()) || stUp === "NADA_CONSTA";
-                    const valDate = c.data_validade || c.validade || "Em vigor";
+                    const valDate = c.data_validade || c.validade || "";
                     const prazoNota = c.prazo_normativo || "";
                     const hrefLink = c.link_oficial || c.link || "#";
+                    const linkLbl = c.link_label || "Fonte Oficial ↗";
 
                     let stBadge = "";
                     let dateChip = "";
                     if (isSanctioned) {
                       stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-900 border border-rose-300">🚨 ${stUp.replace(/_/g, " ")}</span>`;
-                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-50 text-rose-800 border border-rose-200">⛔ ${escapeHtml(valDate)}</span>`;
+                      dateChip = valDate ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-50 text-rose-800 border border-rose-200">⛔ ${escapeHtml(valDate)}</span>` : "";
                     } else if (isExp) {
                       stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">⚠️ Vencida</span>`;
-                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">⛔ Vencida em ${escapeHtml(valDate)}</span>`;
+                      dateChip = valDate ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">⛔ Vencida em ${escapeHtml(valDate)}</span>` : "";
+                    } else if (isUnverified) {
+                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-300">ℹ️ ${escapeHtml(c.status)}</span>`;
+                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200">Conferir na habilitação</span>`;
                     } else if (isRealtime) {
                       stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✅ Nada Consta</span>`;
-                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">🕒 Verificada em ${escapeHtml(valDate)}</span>`;
+                      dateChip = valDate ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">🕒 Cons. em ${escapeHtml(valDate)}</span>` : "";
                     } else {
-                      const lbl = stUp.includes("HABILITADO") ? "Habilitado (I–VI)" : "Regular";
-                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✅ ${lbl}</span>`;
-                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-50/80 text-emerald-900 border border-emerald-200">📅 Válida até ${escapeHtml(valDate)}</span>`;
+                      const lbl = stUp.includes("ATIVO") ? c.status : "Válida";
+                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✅ ${escapeHtml(lbl)}</span>`;
+                      const dtPref = String(c.id || "") === "sicaf" ? "🕒 Cons. em" : "📅 Válida até";
+                      dateChip = valDate ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-50/80 text-emerald-900 border border-emerald-200">${dtPref} ${escapeHtml(valDate)}</span>` : "";
                     }
                     return `
                       <tr class="hover:bg-slate-50/60 transition">
@@ -4904,8 +4910,8 @@
                           ${prazoNota ? `<div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(prazoNota)}</div>` : ""}
                         </td>
                         <td class="py-2.5 px-3 text-right">
-                          <a href="${hrefLink}" target="_blank" class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-bold hover:underline">
-                            Consultar ↗
+                          <a href="${hrefLink}" target="_blank" class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-bold hover:underline whitespace-nowrap">
+                            ${escapeHtml(linkLbl)}
                           </a>
                         </td>
                       </tr>
