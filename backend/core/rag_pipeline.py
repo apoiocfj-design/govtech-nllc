@@ -347,6 +347,31 @@ def build_agu_and_tcu_golden_corpus() -> List[ClauseChunk]:
             forbidden_patterns=[],
             vulnerability_warning="",
         ),
+        ClauseChunk(
+            chunk_id="SEGES_RT_2026_PREMISSAS_TRIBUTARIAS",
+            artifact_type="TR",
+            clause_number="9.5",
+            section_title="PREMISSAS TRIBUTÁRIAS DA TRANSIÇÃO — REFORMA TRIBUTÁRIA (EC Nº 132/2023 E LC Nº 214/2025)",
+            text=(
+                "9.5. Em observância às orientações da Secretaria de Gestão e Inovação (Guia SEGES/MGI — 8 Cuidados "
+                "para a Reforma Tributária nas Compras Públicas, Nov/2026), os valores estimados e as propostas "
+                "comerciais deverão explicitar o regime tributário incidente e considerar a transição para a "
+                "Contribuição sobre Bens e Serviços (CBS) e o Imposto sobre Bens e Serviços (IBS), utilizando-se, "
+                "sempre que aplicável, a classificação NCM/SH (bens) ou NBS (serviços) e, nos contratos com dedicação "
+                "exclusiva de mão de obra, a Planilha de Custos e Formação de Preços (PCFP) segregada por rubrica."
+            ),
+            agu_explanatory_note=(
+                "Nota Técnica SEGES/MGI (Nov/2026): Cotações coletadas antes da transição tributária podem refletir "
+                "regras distintas (PIS/COFINS/ICMS/ISS) daquelas vigentes na execução do contrato. Registrar premissas "
+                "tributárias no planejamento previne litígios e pedidos imotivados de reequilíbrio econômico-financeiro."
+            ),
+            legal_basis="EC nº 132/2023; LC nº 214/2025; Art. 134 da Lei nº 14.133/2021; Guia SEGES/MGI Reforma Tributária (Nov/2026).",
+            is_mandatory=False,
+            forbidden_patterns=[r"vedado\s+qualquer\s+reequil[ií]brio\s+decorrente\s+de\s+altera[cç][aã]o\s+tribut[aá]ria"],
+            vulnerability_warning=(
+                "Cláusula potencialmente incompatível com o Art. 134 da Lei nº 14.133/2021 (fato do príncipe / alteração tributária superveniente na transição da Reforma Tributária 2026–2027)."
+            ),
+        ),
     ]
 
 

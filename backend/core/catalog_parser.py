@@ -805,6 +805,76 @@ CONSULTA_DETALHADA_LINKS: List[Dict[str, Any]] = [
             },
         ],
     },
+    {
+        "categoria": "4. Manuais Vigentes Compras.gov.br (2025/2026) — Fase Interna & Pesquisa",
+        "itens": [
+            {
+                "titulo": "Pesquisa de Preços LITE — Manual do Usuário (Out/2026)",
+                "descricao": "Passo a passo oficial do novo sistema Pesquisa de Preços LITE (média/mediana, CV, relatórios e exportação CSV).",
+                "url": "https://tutorial-pesquisa-preco-lite-v1.readthedocs.io/pt-br/latest/",
+            },
+            {
+                "titulo": "Tutorial — Como Criar Matriz de Riscos (Jul/2025)",
+                "descricao": "Guia oficial SEGES/MGI para identificação, análise e alocação de riscos nas 3 fases da contratação (Art. 18, X).",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-fase-interna/manual-gestao-de-riscos/TUTORIALGESTODERISCOS.pdf",
+            },
+            {
+                "titulo": "MentorIA — Assistente Oficial do Compras.gov.br (Mar/2026)",
+                "descricao": "Manual do assistente RAG oficial integrado ao Compras.gov.br para apoio jurídico no planejamento.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-fase-interna/manual-mentoria/tutorial_mentoria.pdf",
+            },
+            {
+                "titulo": "Novo DC — Dispensas Com Disputa (Nov/2025)",
+                "descricao": "Passo a passo para publicação de Dispensas Eletrônicas com disputa no Novo Divulgação de Compras.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-fase-interna/manual-novo-divulgacao-de-contratacoes/tutorial-dispensa_com_disputa_novo-dc-set-25-v-1-0.pdf",
+            },
+            {
+                "titulo": "Novo DC — Dispensas Sem Disputa e Inexigibilidades (Jul/2025)",
+                "descricao": "Orientações oficiais para publicação de contratações diretas sem disputa e inexigibilidades no Novo DC.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-fase-interna/manual-novo-divulgacao-de-contratacoes/ComopublicarcontrataesdiretasnoCompras.gov.br.pdf",
+            },
+            {
+                "titulo": "Novo DC — Contratação com SRP e Licitações Eletrônicas (Jun/2026)",
+                "descricao": "Tutorial oficial para divulgação de licitações eletrônicas com Sistema de Registro de Preços (SRP) no Novo DC.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-fase-interna/manual-novo-divulgacao-de-contratacoes/tutorial_contratacao-com-srp-no-novo-dc.pdf",
+            },
+        ],
+    },
+    {
+        "categoria": "5. Reforma Tributária 2026, Sustentabilidade, Atas SRP & API v2.0",
+        "itens": [
+            {
+                "titulo": "Reforma Tributária — Guia 8 Cuidados nas Compras Públicas (Nov/2026)",
+                "descricao": "Orientações oficiais SEGES/MGI sobre impacto do IBS/CBS na pesquisa de preços, NCM/NBS e contratos em transição.",
+                "url": "https://passos-preparacao-rt-2026-semsecoes.readthedocs.io/pt-br/latest/",
+            },
+            {
+                "titulo": "Reforma Tributária — Dedicação Exclusiva de Mão de Obra / PCFP (Nov/2026)",
+                "descricao": "Guia SEGES/MGI com memória de cálculo para contratos contínuos com Planilha de Custos e Formação de Preços.",
+                "url": "https://guia-rt2026-dedicacao-exclusiva.readthedocs.io/pt-br/latest/",
+            },
+            {
+                "titulo": "Guia de Sustentabilidade nas Compras Públicas — ISO 20400 (Abr/2025)",
+                "descricao": "Método prático oficial para definir e aplicar critérios sociais, ambientais e econômicos no ETP e TR.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-governanca-nas-contratacoes/Guiaparadefinioeaplicaodecritriosdesustentabilidadenascompraspblicasv1126.5.25R.pdf",
+            },
+            {
+                "titulo": "Manual de Boas Práticas na Lei nº 14.133/2021 (Abr/2025)",
+                "descricao": "Orientações práticas da SEGES/MGI para governança, controle, transparência e segurança jurídica.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-governanca-nas-contratacoes/manual-de-boas-praticas-em-contratacoes-publicas.pdf",
+            },
+            {
+                "titulo": "Contratos.gov.br — Gestão de Atas SRP e Fiscalização (Set/2026)",
+                "descricao": "Manual técnico operacional v2.14 (Perfil Governo) para gestão de atas, saldos, remanejamentos e fiscalização.",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-contratos-gov-br-nova-versao/manual-contratos-gov-br-nova-versao.pdf",
+            },
+            {
+                "titulo": "Manual da API de Dados Abertos Compras.gov.br v2.0 (Fev/2026)",
+                "descricao": "Documentação oficial dos 80 endpoints públicos (Pesquisa de Preços, ARP, Contratos, SICAF, PGC e ND).",
+                "url": "https://www.gov.br/compras/pt-br/acesso-a-informacao/manuais/manual-dados-abertos/manual-api-compras.pdf",
+            },
+        ],
+    },
 ]
 
 

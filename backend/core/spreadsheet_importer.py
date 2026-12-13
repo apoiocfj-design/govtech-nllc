@@ -40,12 +40,18 @@ def _parse_qty(val: Any) -> float:
 
 
 def _detect_columns(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
-    """Identifica o índice da linha de cabeçalho e o mapa de colunas."""
-    code_keys = ("catmat", "catser", "codigo", "cod", "br", "siasg", "item catalogo")
-    desc_keys = ("descricao", "especificacao", "objeto", "item", "material", "servico", "nome")
-    unit_keys = ("unid", "unidade", "und", "u.m", "medida", "fornecimento")
-    qty_keys = ("qtd", "qtde", "quant", "quantidade", "total un", "demanda")
-    type_keys = ("tipo", "natureza", "classe")
+    """Identifica o índice da linha de cabeçalho e o mapa de colunas (incluindo CSV do Pesquisa de Preços LITE)."""
+    code_keys = (
+        "catmat", "catser", "codigo do item", "codigo catmat", "codigo catser",
+        "codigo", "cod", "br", "siasg", "item catalogo",
+    )
+    desc_keys = (
+        "descricao do item", "descricao detalhada", "descricao", "especificacao",
+        "objeto", "item", "material", "servico", "nome",
+    )
+    unit_keys = ("unidade de fornecimento", "unid", "unidade", "und", "u.m", "medida", "fornecimento")
+    qty_keys = ("quantidade estimada", "qtd", "qtde", "quant", "quantidade", "total un", "demanda")
+    type_keys = ("tipo do item", "tipo", "natureza", "classe")
 
     for r_idx, row in enumerate(rows[:15]):
         norm_cells = [_norm_hdr(c) for c in row]

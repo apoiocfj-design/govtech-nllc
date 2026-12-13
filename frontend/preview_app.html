@@ -819,6 +819,9 @@
                   <button type="button" onclick="this.closest('details').open=false; downloadBatchTrDfdDocx();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-500/20 text-[#e5cfa0] font-bold flex items-center gap-2 transition">
                     <span>📝</span> <span>Minuta DFD / TR Pré-Preenchida (.DOCX)</span>
                   </button>
+                  <button type="button" onclick="this.closest('details').open=false; downloadBatchRiskMatrixDocx();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-500/20 text-amber-200 font-bold flex items-center gap-2 transition">
+                    <span>⚠️</span> <span>Matriz de Riscos (.DOCX — Compras.gov)</span>
+                  </button>
                   <div class="border-t border-white/10 my-1"></div>
                   <button type="button" onclick="this.closest('details').open=false; openCloudProcessesModal();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-500/20 text-sky-200 font-semibold flex items-center gap-2 transition">
                     <span>☁️</span> <span>Salvar Processo na Nuvem (OM)</span>
@@ -8685,6 +8688,10 @@
               <div><span class="text-slate-400">Localização:</span> <strong id="supMunicipioUf">—</strong></div>
               <div><span class="text-slate-400">Data Situação:</span> <strong id="supDataSituacao">—</strong></div>
             </div>
+            <div id="supSicafBadgeBox" class="hidden mt-2 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span class="font-bold text-slate-600">🏛️ Cadastro SICAF (API Compras.gov v2.0):</span>
+              <span id="supSicafStatusPill" class="px-2 py-0.5 rounded-md font-black bg-emerald-100 text-emerald-800 border border-emerald-300">—</span>
+            </div>
           </div>
 
           <!-- COMPATIBILIDADE DE CNAE (ATIVIDADE ECONÔMICA) -->
@@ -8856,6 +8863,27 @@
         document.getElementById("supDataSituacao").textContent = sup.data_situacao_cadastral || "—";
         document.getElementById("supCnaeCodigo").textContent = sup.cnae_codigo || "—";
         document.getElementById("supCnaeDescricao").textContent = sup.cnae_descricao || "Atividade econômica registrada";
+
+        // Selo oficial SICAF (API Compras.gov.br v2.0)
+        const sicafBox = document.getElementById("supSicafBadgeBox");
+        const sicafPill = document.getElementById("supSicafStatusPill");
+        if (sicafBox && sicafPill) {
+          const sc = sup.sicaf || null;
+          if (sc && sc.status === "FOUND") {
+            sicafBox.classList.remove("hidden");
+            const porteTxt = sc.porte ? ` • ${sc.porte}` : "";
+            sicafPill.textContent = sc.ativo_sicaf ? `ATIVO NO SICAF${porteTxt}` : `INATIVO NO SICAF${porteTxt}`;
+            sicafPill.className = sc.ativo_sicaf
+              ? "px-2 py-0.5 rounded-md font-black bg-emerald-100 text-emerald-800 border border-emerald-300"
+              : "px-2 py-0.5 rounded-md font-black bg-rose-100 text-rose-800 border border-rose-300";
+          } else if (sc && sc.status === "NOT_FOUND") {
+            sicafBox.classList.remove("hidden");
+            sicafPill.textContent = "NÃO LOCALIZADO NO SICAF ATIVO";
+            sicafPill.className = "px-2 py-0.5 rounded-md font-black bg-amber-100 text-amber-800 border border-amber-300";
+          } else {
+            sicafBox.classList.add("hidden");
+          }
+        }
 
         const qsa = sup.qsa || [];
         const qsaCountEl = document.getElementById("supQsaCount");
@@ -9809,6 +9837,55 @@
         logAuditEvent("EXPORTACAO_MINUTA_DFD_TR", `${valid.length} item(ns)`, "Emissão da minuta pré-preenchida DFD/TR modelo AGU/MB", "Lei nº 14.133/2021, Arts. 18 e 23");
       } catch (e) {
         showAppNotification("Falha ao gerar Minuta DFD / TR: " + e.message, "error");
+      }
+    }
+
+    // =========================================================================
+    // BLOCO A (ITEM 6): GERADOR DE MATRIZ DE RISCOS (.DOCX PADRÃO COMPRAS.GOV)
+    // =========================================================================
+    async function downloadBatchRiskMatrixDocx() {
+      const valid = (batchResearchResults || []).filter(r => r && r.has_data);
+      if (valid.length === 0) {
+        showAppNotification("Pesquise ou importe ao menos 1 item antes de gerar a Matriz de Riscos.", "warn");
+        return;
+      }
+      const omInput = document.getElementById("userGlobalOrgName");
+      const omName = (omInput && omInput.value.trim()) ? omInput.value.trim() : "MARINHA DO BRASIL";
+      const elabEl = document.getElementById("inputElaborador");
+      const ordEl = document.getElementById("inputOrdenador");
+      const elaborador = (elabEl && elabEl.value.trim()) ? elabEl.value.trim() : getAuditOperatorLabel();
+      const ordenador = (ordEl && ordEl.value.trim()) ? ordEl.value.trim() : "ORDENADOR DE DESPESAS";
+
+      showAppNotification(`Gerando Matriz de Riscos (.DOCX) para ${valid.length} item(ns)...`, "info");
+      try {
+        const resp = await fetch("/api/v1/prices/export-risk-matrix-docx", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: valid,
+            om_name: omName,
+            elaborador,
+            ordenador,
+            processo_titulo: window._activeCloudProcessTitle || ""
+          })
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${resp.status}`);
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Matriz_de_Riscos_ComprasGov_${valid.length}_itens.docx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+        showAppNotification(`Matriz de Riscos (.DOCX) baixada com sucesso!`, "success");
+        logAuditEvent("EXPORTACAO_MATRIZ_RISCOS", `${valid.length} item(ns)`, "Emissão da Matriz de Riscos padrão Compras.gov.br (SEGES/MGI)", "Lei nº 14.133/2021, Art. 18, X e Art. 22");
+      } catch (e) {
+        showAppNotification("Falha ao gerar Matriz de Riscos: " + e.message, "error");
       }
     }
 

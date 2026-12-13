@@ -213,7 +213,7 @@ def build_tr_dfd_draft_docx_bytes(
         )
 
     # SEÇÃO 3: NÃO-FRACIONAMENTO E PLANEJAMENTO
-    _add_sec("3. FUNDAMENTAÇÃO DA NECESSIDADE E CONTROLE DE NÃO-FRACIONAMENTO (Art. 75, § 1º)")
+    _add_sec("3. FUNDAMENTAÇÃO DA NECESSIDADE, NATUREZA DE DESPESA E NÃO-FRACIONAMENTO (Art. 75, § 1º)")
     pdm_txt = ", ".join(sorted(pdms_seen)[:8]) if pdms_seen else "conforme classificação CNBS/PDM constante no Mapa Comparativo"
     _add_p(
         f"A presente demanda encontra-se alinhada ao planejamento anual desta Organização Militar e ao controle do "
@@ -222,13 +222,51 @@ def build_tr_dfd_draft_docx_bytes(
         bold_prefix="3.1. ",
     )
 
+    # Enriquecimento isolado (best-effort) de Naturezas de Despesa oficiais via API v2.0 (limitado aos 10 primeiros itens distintos para latência mínima)
+    nd_codes_found = set()
+    try:
+        try:
+            from core.gov_v2_enrichment import fetch_natureza_despesa
+        except ImportError:
+            from gov_v2_enrichment import fetch_natureza_despesa
+        seen_c = set()
+        for it in (items_results or [])[:10]:
+            c_num = int(it.get("code") or 0)
+            if c_num > 0 and c_num not in seen_c:
+                seen_c.add(c_num)
+                nd_res = fetch_natureza_despesa(c_num, str(it.get("type") or "MATERIAL"), timeout=2.5)
+                for nd_obj in (nd_res.get("naturezas") or [])[:2]:
+                    fmt = nd_obj.get("codigo_formatado") or nd_obj.get("codigo")
+                    if fmt:
+                        nd_codes_found.add(fmt)
+    except Exception:
+        pass
+    if nd_codes_found:
+        _add_p(
+            f"Natureza(s) de Despesa sugerida(s) pelo Catálogo Oficial Compras.gov.br (API v2.0): "
+            f"{', '.join(sorted(nd_codes_found)[:8])} (sujeita à confirmação do Setor de Execução Financeira/SIAFI).",
+            bold_prefix="3.2. ",
+        )
+
     # SEÇÃO 4: ENTREGA, RECEBIMENTO E SUSTENTABILIDADE
     _add_sec("4. MODELO DE EXECUÇÃO, RECEBIMENTO E CRITÉRIOS DE SUSTENTABILIDADE")
     _add_p(
         "Os bens/serviços deverão ser entregues conforme especificações técnicas do CATMAT/CATSER, sujeitos a "
         "recebimento provisório e definitivo nos termos do Art. 140 da Lei nº 14.133/2021, observando-se, no que "
-        "couber, os critérios de sustentabilidade ambiental da IN SLTI/MPOG nº 01/2010 e da Lei nº 12.305/2010.",
+        "couber, os critérios de sustentabilidade ambiental da IN SLTI/MPOG nº 01/2010, da Lei nº 12.305/2010 e "
+        "do Guia de Sustentabilidade SEGES/MGI (alinhado à ISO 20400).",
         bold_prefix="4.1. ",
+    )
+
+    # SEÇÃO 5: PREMISSAS TRIBUTÁRIAS DA TRANSIÇÃO (REFORMA TRIBUTÁRIA 2026)
+    _add_sec("5. PREMISSAS TRIBUTÁRIAS DA TRANSIÇÃO (REFORMA TRIBUTÁRIA — GUIA SEGES/MGI NOV/2026)")
+    _add_p(
+        "Em atenção ao Guia '8 Cuidados para preparar as compras públicas para a Reforma Tributária' (SEGES/MGI, "
+        "Nov/2026), à EC nº 132/2023 e à LC nº 214/2025, registra-se que os preços de referência coletados refletem "
+        "a carga tributária vigente na data da pesquisa. Na fase de seleção e execução contratual durante o período "
+        "de transição para IBS/CBS, deverão ser observados o regime tributário do fornecedor (SICAF/RFB), a "
+        "classificação fiscal aplicável (NCM/SH ou NBS) e o disposto no Art. 134 da Lei nº 14.133/2021.",
+        bold_prefix="5.1. ",
     )
 
     # BLOCO DE ASSINATURAS

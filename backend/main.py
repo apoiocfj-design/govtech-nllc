@@ -78,6 +78,8 @@ from pncp_extractor import (
 )
 from irp_client import search_irps, get_irp_detail
 from sanctions_checker import check_supplier_sanctions
+from gov_v2_enrichment import fetch_natureza_despesa, fetch_sicaf_supplier_info
+from risk_matrix_generator import build_risk_matrix_docx_bytes
 from audit_trail import audit_trail_manager
 from pncp_integration import build_pncp_procurement_payload, validate_pncp_payload
 from gov_pdf_importer import parse_gov_price_research_pdf
@@ -712,6 +714,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         for s in d.get("qsa", []) if s.get("nome_socio")
                     ]
                     info["sanctions"] = check_supplier_sanctions(clean_digits)
+                    info["sicaf"] = fetch_sicaf_supplier_info(clean_digits)
                     self._send_json(200, {"status": "SUCCESS", "supplier": info})
                     return
             except Exception:
@@ -735,13 +738,26 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                         for s in d.get("qsa", []) if s.get("nome")
                     ]
                     info["sanctions"] = check_supplier_sanctions(clean_digits)
+                    info["sicaf"] = fetch_sicaf_supplier_info(clean_digits)
                     self._send_json(200, {"status": "SUCCESS", "supplier": info})
                     return
             except Exception:
                 pass
 
             info["sanctions"] = check_supplier_sanctions(clean_digits)
+            info["sicaf"] = fetch_sicaf_supplier_info(clean_digits)
             self._send_json(200, {"status": "PARTIAL", "supplier": info, "message": "Dados cadastrais resumidos."})
+            return
+
+        # 2.55 Consulta Isolada de Natureza de Despesa (ND) por CATMAT/CATSER via API Compras.gov.br v2.0
+        if path.startswith("/api/v1/catalog/natureza-despesa/"):
+            code_str = path.rstrip("/").split("/")[-1]
+            if not code_str.isdigit():
+                self._send_json(400, {"error": "Informe um código CATMAT/CATSER numérico."})
+                return
+            item_type = qs.get("item_type", ["MATERIAL"])[0]
+            res_nd = fetch_natureza_despesa(int(code_str), item_type=item_type)
+            self._send_json(200, res_nd)
             return
 
         # 2.6 Inteligência de Risco e Bloqueio Cautelar (CEIS, CNEP, TCU - Art. 14, III e Art. 68 da Lei 14.133/2021)
@@ -1558,6 +1574,31 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 )
             except Exception as exc:
                 self._send_json(500, {"error": f"Falha ao gerar minuta DFD/TR: {exc}"})
+            return
+
+        # 0.011D Gerador de Matriz de Riscos (.DOCX Padrão Compras.gov.br — Manual SEGES/MGI Jul/2025)
+        if parsed.path == "/api/v1/prices/export-risk-matrix-docx":
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                items = data.get("items") or []
+                if not items:
+                    self._send_json(400, {"error": "Nenhum item pesquisado no lote para gerar a Matriz de Riscos."})
+                    return
+                docx_bytes = build_risk_matrix_docx_bytes(
+                    items_results=items,
+                    om_name=str(data.get("om_name") or "MARINHA DO BRASIL"),
+                    elaborador_nome=str(data.get("elaborador") or "ENCARREGADO DO SETOR DE OBTENÇÃO"),
+                    ordenador_nome=str(data.get("ordenador") or "ORDENADOR DE DESPESAS"),
+                    processo_titulo=str(data.get("processo_titulo") or ""),
+                )
+                self._send_binary(
+                    docx_bytes,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    f"Matriz_de_Riscos_ComprasGov_{len(items)}_itens.docx",
+                )
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao gerar Matriz de Riscos: {exc}"})
             return
 
         # 0.011B-ASYNC Fila Assíncrona para Importação de PDF Compras.gov.br (Zero Timeout/NetworkError mesmo em PDFs de 50-300 páginas!)
