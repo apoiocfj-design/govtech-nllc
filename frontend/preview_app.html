@@ -780,8 +780,8 @@
         <button onclick="switchBatchWorkflowView('tray')" class="bg-white hover:bg-slate-50 text-[#1e2d3d] font-bold px-3.5 py-2 rounded-xl text-xs border border-slate-300 shadow-sm transition flex items-center gap-1.5">↩ Voltar aos Itens do Lote</button>
         <div id="batchStaleWarning" class="hidden text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-3 py-1.5">⚠️ O lote foi alterado depois desta pesquisa. Volte e clique em “Pesquisar Preços” para atualizar.</div>
       </div>
-      <!-- BARRA SUPERIOR MINIMALISTA DO LOTE: 1 BOTÃO POR CATEGORIA (WORD + PDF SIMULTÂNEOS) -->
-      <div class="bg-[#233242] text-slate-100 p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-700/60 space-y-3">
+      <!-- BARRA SUPERIOR FIXA (STICKY) DO LOTE: VALOR TOTAL + ZIP + EXCEL + CENTRAL DE PEÇAS -->
+      <div class="sticky top-2 z-30 bg-[#233242]/95 backdrop-blur-sm text-slate-100 p-4 sm:p-5 rounded-2xl shadow-lg border border-slate-700/70 space-y-3">
         <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div class="min-w-0">
             <span class="text-[11px] font-semibold uppercase text-[#d8be86] tracking-wider">Pesquisa de Preços em Lote • IN SEGES/ME nº 65/2021</span>
@@ -931,13 +931,20 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch split-viewport-grid lg:h-[calc(100vh-185px)] min-h-0">
         
         <!-- COLUNA DA ESQUERDA: LISTA DE ITENS DO LOTE (~35% DE LARGURA / 4 COLS) COM ROLAGEM INDEPENDENTE -->
-        <div class="lg:col-span-4 lg:h-full bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col min-w-0">
+        <div id="batchSidebarCol" class="lg:col-span-4 lg:h-full bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col min-w-0">
           <div class="px-4 py-3 bg-[#27394d] text-white border-b border-[#334960] flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2">
               <span>📋</span>
               <span class="font-bold text-xs uppercase tracking-wide">Itens do Lote</span>
             </div>
             <span class="text-[10px] text-slate-300 italic">Clique para inspecionar</span>
+          </div>
+          <!-- BUSCA RÁPIDA + FILTRO "SÓ ALERTAS" PARA LOTES MÉDIOS/GRANDES -->
+          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 shrink-0">
+            <input id="batchSidebarSearchInput" type="text" oninput="renderBatchResults()" placeholder="🔎 Buscar código ou descrição..." class="flex-1 h-7 px-2.5 rounded-lg border border-slate-300 text-[11px] bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#3b5b7c]" />
+            <button type="button" id="btnMasterAlertsOnly" onclick="toggleBatchAlertsOnly()" class="h-7 px-2 rounded-lg text-[10px] font-bold bg-white text-slate-700 hover:bg-amber-50 border border-slate-300 transition whitespace-nowrap" title="Filtrar apenas itens sem preço, com menos de 3 cotações, CV > 25% ou janela > 12M">
+              ⚠️ Alertas (<span id="masterCountAlerts">0</span>)
+            </button>
           </div>
           <!-- FILTRO E ORDENAÇÃO INDEPENDENTE DOS ITENS DO LOTE (PASTEL / MATTE) -->
           <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-1.5 shrink-0" id="batchMasterFilterTabs">
@@ -966,18 +973,48 @@
         </div>
 
         <!-- COLUNA DA DIREITA: PAINEL EXECUTIVO DO ITEM SELECIONADO (~65% DE LARGURA / 8 COLS) COM ROLAGEM INDEPENDENTE -->
-        <div class="lg:col-span-8 lg:h-full flex flex-col min-w-0 overflow-hidden">
+        <div id="batchDetailCol" class="lg:col-span-8 lg:h-full flex flex-col min-w-0 overflow-hidden">
           <div id="priceResultSection" class="flex-1 overflow-y-auto pr-1.5 space-y-5 min-h-0 custom-scrollbar">
       <!-- CABEÇALHO DO RESULTADO EM TOM PASTEL / MATTE AMENO E MINIMALISTA -->
       <div class="bg-slate-100/95 border border-slate-300 text-slate-800 p-3.5 rounded-xl shadow-2xs space-y-2.5 shrink-0">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="min-w-0">
-            <span class="text-[10px] font-black uppercase text-[#3b5b7c] tracking-wider block">Resultado Oficial Saneado (Art. 6º IN SEGES/ME nº 65/2021)</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[10px] font-black uppercase text-[#3b5b7c] tracking-wider">Resultado Oficial Saneado (Art. 6º IN SEGES/ME nº 65/2021)</span>
+              <button type="button" id="btnToggleQuotesFocus" onclick="toggleQuotesFocusMode()" class="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-slate-200 text-slate-700 border border-slate-300 transition" title="Expandir este painel para 100% da largura da tela durante a curadoria">
+                ⛶ Expandir Tabela
+              </button>
+            </div>
             <h3 id="resItemTitle" class="text-sm md:text-base font-extrabold text-slate-900 leading-tight mt-0.5 truncate">—</h3>
           </div>
           <div class="text-right shrink-0">
             <span class="text-[9.5px] uppercase text-slate-500 block font-bold">Valor Total Homologável</span>
             <span id="resHeaderTotal" class="text-lg md:text-xl font-black font-mono text-emerald-800">R$ 0,00</span>
+          </div>
+        </div>
+
+        <!-- SEMÁFORO DE QUALIDADE DA CESTA (IN 65/2021) — DIAGNÓSTICO INSTANTÂNEO -->
+        <div id="itemQualityTrafficLight" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+          <div id="tlSampleCard" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-white border-slate-200 text-[11px]">
+            <span id="tlSampleDot" class="text-sm leading-none">🟢</span>
+            <div class="min-w-0 leading-tight">
+              <span class="text-[9.5px] uppercase font-bold text-slate-400 block">Amostra (Art. 6º, § 5º)</span>
+              <strong id="tlSampleText" class="text-slate-800 truncate block">—</strong>
+            </div>
+          </div>
+          <div id="tlCvCard" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-white border-slate-200 text-[11px]">
+            <span id="tlCvDot" class="text-sm leading-none">🟢</span>
+            <div class="min-w-0 leading-tight">
+              <span class="text-[9.5px] uppercase font-bold text-slate-400 block">Homogeneidade (CV%)</span>
+              <strong id="tlCvText" class="text-slate-800 truncate block">—</strong>
+            </div>
+          </div>
+          <div id="tlWindowCard" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-white border-slate-200 text-[11px]">
+            <span id="tlWindowDot" class="text-sm leading-none">🟢</span>
+            <div class="min-w-0 leading-tight">
+              <span class="text-[9.5px] uppercase font-bold text-slate-400 block">Espectro Temporal</span>
+              <strong id="tlWindowText" class="text-slate-800 truncate block">—</strong>
+            </div>
           </div>
         </div>
 
@@ -3783,8 +3820,71 @@
       }
     }
 
+    function updateItemQualityTrafficLight(rep) {
+      if (!rep || !rep.sanitized_metrics) return;
+      const vQuotes = rep.valid_quotes || [];
+      const sm = rep.sanitized_metrics || {};
+      const n = vQuotes.length;
+      const cv = Number(sm.cv_percent || 0);
+      const winM = Number(rep.search_window_months || 12);
+
+      // 1. Semáforo Amostra
+      const sCard = document.getElementById("tlSampleCard");
+      const sDot = document.getElementById("tlSampleDot");
+      const sTxt = document.getElementById("tlSampleText");
+      if (sCard && sDot && sTxt) {
+        if (n >= 3) {
+          sCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-emerald-50/80 border-emerald-200 text-[11px]";
+          sDot.textContent = "🟢";
+          sTxt.textContent = `${n} cotações válidas (Plena)`;
+        } else if (n > 0) {
+          sCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-amber-50 border-amber-300 text-[11px]";
+          sDot.textContent = "🟡";
+          sTxt.textContent = `${n} cotação(ões) — Justificar § 5º`;
+        } else {
+          sCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-rose-50 border-rose-300 text-[11px]";
+          sDot.textContent = "🔴";
+          sTxt.textContent = "Sem cotações válidas";
+        }
+      }
+
+      // 2. Semáforo Dispersão (CV%)
+      const cCard = document.getElementById("tlCvCard");
+      const cDot = document.getElementById("tlCvDot");
+      const cTxt = document.getElementById("tlCvText");
+      if (cCard && cDot && cTxt) {
+        if (cv <= 25) {
+          cCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-emerald-50/80 border-emerald-200 text-[11px]";
+          cDot.textContent = "🟢";
+          cTxt.textContent = `CV ${cv.toFixed(1)}% (Homogênea)`;
+        } else {
+          cCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-amber-50 border-amber-300 text-[11px]";
+          cDot.textContent = "🟡";
+          cTxt.textContent = `CV ${cv.toFixed(1)}% (Preferir Mediana)`;
+        }
+      }
+
+      // 3. Semáforo Janela Temporal
+      const wCard = document.getElementById("tlWindowCard");
+      const wDot = document.getElementById("tlWindowDot");
+      const wTxt = document.getElementById("tlWindowText");
+      if (wCard && wDot && wTxt) {
+        if (winM <= 12) {
+          wCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-emerald-50/80 border-emerald-200 text-[11px]";
+          wDot.textContent = "🟢";
+          wTxt.textContent = `Até 12M (Regra Geral IN 65)`;
+        } else {
+          const ipcaApplied = Boolean(rep.ipca_correction && rep.ipca_correction.applied);
+          wCard.className = "flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-amber-50 border-amber-300 text-[11px]";
+          wDot.textContent = "🟡";
+          wTxt.textContent = ipcaApplied ? `Ampliada (${winM}M + IPCA)` : `Ampliada (${winM}M — Ressalva)`;
+        }
+      }
+    }
+
     function renderPriceReport(rep, qty, itemType) {
       if (!rep || !rep.sanitized_metrics) return;
+      updateItemQualityTrafficLight(rep);
       const vQuotes = rep.valid_quotes || [];
       const pQuotes = rep.purged_quotes || [];
 
@@ -7545,16 +7645,26 @@
       }
 
       // Atualiza contadores nas abas do painel da esquerda
+      const _itemHasAlert = (r) => {
+        if (!r || !r.has_data || !r.report || !r.report.sanitized_metrics) return true;
+        const vN = (r.report.valid_quotes || []).length;
+        const cv = Number(r.report.sanitized_metrics.cv_percent || 0);
+        const wm = Number(r.search_window_months || r.report.search_window_months || 12);
+        return vN < 3 || cv > 25 || wm > 12;
+      };
       const cntAll = batchResearchResults.length;
       const cntMat = batchResearchResults.filter(r => (r.type || "MATERIAL").toUpperCase() === "MATERIAL").length;
       const cntSvc = batchResearchResults.filter(r => (r.type || "").toUpperCase() === "SERVICO").length;
+      const cntAlerts = batchResearchResults.filter(_itemHasAlert).length;
 
       const mAll = document.getElementById("masterCountAll");
       const mMat = document.getElementById("masterCountMat");
       const mSvc = document.getElementById("masterCountSvc");
+      const mAl = document.getElementById("masterCountAlerts");
       if (mAll) mAll.textContent = cntAll;
       if (mMat) mMat.textContent = cntMat;
       if (mSvc) mSvc.textContent = cntSvc;
+      if (mAl) mAl.textContent = cntAlerts;
 
       if (listEl) {
         if (batchResearchResults.length === 0) {
@@ -7562,20 +7672,26 @@
           return;
         }
 
+        const sidebarQ = (document.getElementById("batchSidebarSearchInput")?.value || "").trim().toLowerCase();
+        const alertsOnly = Boolean(window._batchAlertsOnlyFilter);
         const visibleItems = [];
         batchResearchResults.forEach((res, idx) => {
           const itType = (res.type || "MATERIAL").toUpperCase();
-          if (
+          const catOk =
             currentBatchMasterFilter === "ALL" ||
             (currentBatchMasterFilter === "MATERIAL" && itType === "MATERIAL") ||
-            (currentBatchMasterFilter === "SERVICO" && itType === "SERVICO")
-          ) {
-            visibleItems.push({ res, idx });
+            (currentBatchMasterFilter === "SERVICO" && itType === "SERVICO");
+          if (!catOk) return;
+          if (alertsOnly && !_itemHasAlert(res)) return;
+          if (sidebarQ) {
+            const hay = `${res.code || ""} ${(res.report && res.report.item_description) || ""}`.toLowerCase();
+            if (!hay.includes(sidebarQ)) return;
           }
+          visibleItems.push({ res, idx });
         });
 
         if (visibleItems.length === 0) {
-          listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 italic">Nenhum item desta categoria encontrado no lote.</div>`;
+          listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 italic">Nenhum item corresponde ao filtro atual.</div>`;
           return;
         }
 
@@ -7679,6 +7795,36 @@
     function applyBatchItemsSort(mode) {
       currentBatchItemsSort = mode || "default";
       renderBatchResults();
+    }
+
+    function toggleBatchAlertsOnly() {
+      window._batchAlertsOnlyFilter = !window._batchAlertsOnlyFilter;
+      const btn = document.getElementById("btnMasterAlertsOnly");
+      if (btn) {
+        btn.className = window._batchAlertsOnlyFilter
+          ? "h-7 px-2 rounded-lg text-[10px] font-black bg-amber-500 text-white border border-amber-600 transition whitespace-nowrap shadow-xs"
+          : "h-7 px-2 rounded-lg text-[10px] font-bold bg-white text-slate-700 hover:bg-amber-50 border border-slate-300 transition whitespace-nowrap";
+      }
+      renderBatchResults();
+    }
+
+    function toggleQuotesFocusMode() {
+      const side = document.getElementById("batchSidebarCol");
+      const det = document.getElementById("batchDetailCol");
+      const btn = document.getElementById("btnToggleQuotesFocus");
+      if (!side || !det) return;
+      const isExpanded = side.classList.contains("hidden");
+      if (isExpanded) {
+        side.classList.remove("hidden");
+        det.classList.remove("lg:col-span-12");
+        det.classList.add("lg:col-span-8");
+        if (btn) btn.textContent = "⛶ Expandir Tabela";
+      } else {
+        side.classList.add("hidden");
+        det.classList.remove("lg:col-span-8");
+        det.classList.add("lg:col-span-12");
+        if (btn) btn.textContent = "◧ Mostrar Lista Lateral";
+      }
     }
 
     function inspectBatchItem(idx, scrollToDetail = false) {
