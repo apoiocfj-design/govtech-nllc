@@ -1600,11 +1600,26 @@ def build_consolidated_suppliers_dossier_docx_bytes(
             irreg_count += 1
         sit = "REGULAR" if is_ok else "ATENÇÃO / IRREGULAR"
 
-        def _fmt_cert(cid: str) -> str:
+        def _fmt_cert(cid: str, fallback_st: str = "REGULAR") -> str:
             cobj = cert_map.get(cid) or {}
-            st = str(cobj.get("status") or "REGULAR")
-            val = str(cobj.get("data_validade") or "")
-            return f"{st}\n(val. {val})" if val and st == "REGULAR" else st
+            st = str(cobj.get("status") or fallback_st).replace("_", " ")
+            if "HABILITADO" in st.upper():
+                st = "HABILITADO (I-VI)"
+            val = str(cobj.get("data_validade") or "").strip()
+            is_bad = bool(cobj.get("is_vencida")) or ("VENCID" in st.upper()) or ("BLOQUEAD" in st.upper())
+            if val and val.lower() != "bloqueado":
+                prefix_lbl = "Venc:" if is_bad else "Val:"
+                return f"{st}\n{prefix_lbl} {val}"
+            return st
+
+        ceis_obj = cert_map.get("ceis") or {}
+        cons_dt = str(ceis_obj.get("data_emissao") or ceis_obj.get("data_validade") or "").strip()
+        if not comp.get("has_sanctions"):
+            sanctions_cell = f"NADA CONSTA\nCons: {cons_dt}" if cons_dt else "NADA CONSTA"
+        else:
+            s0 = (comp.get("sanctions") or [{}])[0]
+            vig = str(s0.get("vigencia") or "").strip()
+            sanctions_cell = f"IMPEDIDO\n{vig}" if vig else "IMPEDIDO"
 
         rc = tbl.add_row().cells
         vals = [
@@ -1615,8 +1630,8 @@ def build_consolidated_suppliers_dossier_docx_bytes(
             _fmt_cert("receita_federal"),
             _fmt_cert("fgts"),
             _fmt_cert("cndt"),
-            sanctions_ok,
-            str((cert_map.get("sicaf") or {}).get("status") or "HABILITADO").replace("_", " "),
+            sanctions_cell,
+            _fmt_cert("sicaf", "HABILITADO (I-VI)"),
             sit,
         ]
         for ci, v in enumerate(vals):

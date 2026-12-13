@@ -2917,21 +2917,55 @@ def build_consolidated_suppliers_dossier_pdf_bytes(
 
     for s_idx, (clean_cnpj, info) in enumerate(list(unique_suppliers.items())[:500], start=1):
         comp = check_supplier_full_compliance(clean_cnpj, info["name"], skip_external_http=True)
-        cert_map = {c.get("id"): c.get("status", "REGULAR") for c in (comp.get("dossie_certidoes") or [])}
-        sanctions_ok = "NADA CONSTA" if not comp.get("has_sanctions") else "IMPEDIDO"
+        cert_objs = {c.get("id"): c for c in (comp.get("dossie_certidoes") or [])}
+
+        def _pdf_cert_cell(cid: str, fallback_st: str = "REGULAR") -> Paragraph:
+            cobj = cert_objs.get(cid) or {}
+            st = str(cobj.get("status") or fallback_st).replace("_", " ")
+            if "HABILITADO" in st.upper():
+                st = "HABILITADO (I-VI)"
+            val = str(cobj.get("data_validade") or "").strip()
+            is_bad = bool(cobj.get("is_vencida")) or ("VENCID" in st.upper()) or ("BLOQUEAD" in st.upper())
+            st_color = "#991b1b" if is_bad else "#065f46"
+            if val and val.lower() != "bloqueado":
+                prefix_lbl = "Venc:" if is_bad else "Val:"
+                return Paragraph(
+                    f"<font color='{st_color}'><b>{_x(st)}</b></font><br/><font size='5.8' color='#475569'>{prefix_lbl} {_x(val)}</font>",
+                    cell_ctr,
+                )
+            return Paragraph(f"<font color='{st_color}'><b>{_x(st)}</b></font>", cell_ctr)
+
+        ceis_obj = cert_objs.get("ceis") or {}
+        cons_dt = str(ceis_obj.get("data_emissao") or ceis_obj.get("data_validade") or "").strip()
+        if not comp.get("has_sanctions"):
+            sanc_para = Paragraph(
+                f"<font color='#065f46'><b>NADA CONSTA</b></font>"
+                + (f"<br/><font size='5.8' color='#475569'>Cons: {_x(cons_dt)}</font>" if cons_dt else ""),
+                cell_ctr,
+            )
+        else:
+            s0 = (comp.get("sanctions") or [{}])[0]
+            vig = str(s0.get("vigencia") or "").strip()
+            sanc_para = Paragraph(
+                f"<font color='#991b1b'><b>IMPEDIDO</b></font>"
+                + (f"<br/><font size='5.8' color='#991b1b'>{_x(vig)}</font>" if vig else ""),
+                cell_ctr,
+            )
+
         sit = "REGULAR" if comp.get("is_eligible") else "IRREGULAR"
+        sit_color = "#065f46" if comp.get("is_eligible") else "#991b1b"
         itens_str = ", ".join(str(x) for x in info["items"])
         rows_data.append([
             Paragraph(str(s_idx), cell_ctr),
             Paragraph(_x(comp.get("cnpj") or clean_cnpj), cell_ctr),
             Paragraph(_x(str(info["name"])[:55]), cell_txt),
             Paragraph(_x(itens_str), cell_ctr),
-            Paragraph(_x(cert_map.get("receita_federal", "REGULAR")), cell_ctr),
-            Paragraph(_x(cert_map.get("fgts", "REGULAR")), cell_ctr),
-            Paragraph(_x(cert_map.get("cndt", "REGULAR")), cell_ctr),
-            Paragraph(_x(sanctions_ok), cell_ctr),
-            Paragraph(_x(cert_map.get("sicaf", "HABILITADO").replace("_", " ")), cell_ctr),
-            Paragraph(f"<b>{_x(sit)}</b>", cell_ctr),
+            _pdf_cert_cell("receita_federal"),
+            _pdf_cert_cell("fgts"),
+            _pdf_cert_cell("cndt"),
+            sanc_para,
+            _pdf_cert_cell("sicaf", "HABILITADO (I-VI)"),
+            Paragraph(f"<font color='{sit_color}'><b>{_x(sit)}</b></font>", cell_ctr),
         ])
 
     if len(rows_data) == 1:
