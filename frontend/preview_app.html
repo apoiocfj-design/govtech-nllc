@@ -11265,7 +11265,8 @@
           try {
             cred = await auth.signInWithEmailAndPassword(emailLogin, senha);
           } catch (authErr) {
-            if (senha.trim() !== senha && (authErr?.code === "auth/wrong-password" || authErr?.code === "auth/invalid-credential")) {
+            const c = authErr?.code || "";
+            if (senha.trim() !== senha && (c === "auth/wrong-password" || c === "auth/invalid-credential" || c === "auth/invalid-login-credentials")) {
               cred = await auth.signInWithEmailAndPassword(emailLogin, senha.trim());
             } else {
               throw authErr;
@@ -11287,8 +11288,8 @@
         } catch (err) {
           const code = err?.code || "";
           let msg = err?.message || "Erro ao autenticar.";
-          if (code === "auth/wrong-password" || code === "auth/invalid-credential" || code === "auth/user-not-found") {
-            msg = "Credenciais inválidas. Verifique seu NIP/e-mail e senha.";
+          if (code === "auth/wrong-password" || code === "auth/invalid-credential" || code === "auth/invalid-login-credentials" || code === "auth/user-not-found") {
+            msg = "NIP/e-mail ou senha incorretos. Verifique o Caps Lock, espaços extras ou clique em 'Esqueci minha senha'.";
           } else if (code === "auth/user-disabled") {
             msg = "Conta institucional desativada. Procure o Administrador Geral.";
           } else if (code === "auth/too-many-requests") {

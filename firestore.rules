@@ -78,7 +78,22 @@ service cloud.firestore {
     //      - om_name: string (<= 200 chars)
     //      - details: string (<= 2.000 chars)
     //
-    // 5. Demais coleções:
+    // 5. Coleção: authLookup/{nip}
+    //    Mapeia NIP de 8 dígitos para e-mail institucional (@marinha.mil.br), permitindo
+    //    login por NIP antes da autenticação (somente `get` pontual por NIP válido de 8 dígitos;
+    //    `list` restrito a administradores para impedir enumeração).
+    //    Campos:
+    //      - email: string (obrigatório, 3..254 chars)
+    //      - uid / nip: strings opcionais com limite de tamanho; total <= 10 chaves.
+    //
+    // 6. Coleção: usuarios/{docId}
+    //    Perfis de usuários e RBAC do ecossistema admin-cfj (docId = Firebase Auth UID ou NIP de 8 dígitos).
+    //    Leitura individual (`get`) restrita ao próprio usuário (via UID ou claim `nip`) ou gestores RBAC;
+    //    listagem (`list`) e escrita (`create`, `update`, `delete`) restritas a gestores RBAC (`isGovtechUserManager()`).
+    //    Campos (<= 30 chaves): uid, nip, nipFormatado, email, posto, nomeGuerra, nome, nomeCompleto,
+    //    setor, perfil, ativo, status, permissoesAdmin, atualizadoPor, atualizadoEm, criadoEm.
+    //
+    // 7. Demais coleções:
     //    Bloqueio padrão estrito (Deny by default).
     // ===============================================================
 
@@ -102,6 +117,16 @@ service cloud.firestore {
     function isAuditor() {
       return isAuthenticated() &&
         (isAdmin() || request.auth.token.role == 'auditor');
+    }
+
+    // Verifica se o usuário autenticado é gestor de usuários RBAC (admin-cfj)
+    function isGovtechUserManager() {
+      return isAuthenticated() && (
+        isAdmin() ||
+        request.auth.token.get('perfil', '') in ['SUPERADMIN', 'ADMIN_AUXILIAR'] ||
+        (exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('perfil', '') in ['SUPERADMIN', 'ADMIN_AUXILIAR'])
+      );
     }
 
     // Garante que o UID/userId não seja forjado no create
@@ -360,6 +385,85 @@ service cloud.firestore {
 
       // Trilha imutável (conformidade TCU/CGU): nenhuma alteração ou exclusão pelo cliente
       allow update, delete: if false;
+    }
+
+    // ===============================================================
+    // Domain Validators: authLookup e usuarios (RBAC admin-cfj)
+    // ===============================================================
+
+    // Validador estrutural para authLookup/{nip} (utilizado no create e no update)
+    function isValidAuthLookup(nip, data) {
+      return nip.matches('^[0-9]{8}$') &&
+             data.keys().size() <= 10 &&
+             'email' in data &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+             (!('uid' in data) || data.uid == null || (data.uid is string && data.uid.size() <= 128)) &&
+             (!('nip' in data) || data.nip == null || (data.nip is string && data.nip.size() <= 16));
+    }
+
+    // Validador estrutural para usuarios/{docId} (utilizado no create e no update)
+    function isValidUsuario(data) {
+      return data.keys().size() <= 30 &&
+             (!('uid' in data) || data.uid == null || (data.uid is string && data.uid.size() <= 128)) &&
+             (!('nip' in data) || data.nip == null || (data.nip is string && data.nip.size() <= 16)) &&
+             (!('nipFormatado' in data) || data.nipFormatado == null || (data.nipFormatado is string && data.nipFormatado.size() <= 20)) &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() >= 3 && data.email.size() <= 254)) &&
+             (!('posto' in data) || data.posto == null || (data.posto is string && data.posto.size() <= 50)) &&
+             (!('nomeGuerra' in data) || data.nomeGuerra == null || (data.nomeGuerra is string && data.nomeGuerra.size() <= 120)) &&
+             (!('nome' in data) || data.nome == null || (data.nome is string && data.nome.size() <= 200)) &&
+             (!('nomeCompleto' in data) || data.nomeCompleto == null || (data.nomeCompleto is string && data.nomeCompleto.size() <= 200)) &&
+             (!('setor' in data) || data.setor == null || (data.setor is string && data.setor.size() <= 200)) &&
+             (!('perfil' in data) || data.perfil == null || (data.perfil is string && data.perfil.size() >= 1 && data.perfil.size() <= 40)) &&
+             (!('ativo' in data) || data.ativo is bool) &&
+             (!('status' in data) || data.status == null || (data.status is string && data.status.size() <= 40)) &&
+             (!('permissoesAdmin' in data) || data.permissoesAdmin == null || (data.permissoesAdmin is map && data.permissoesAdmin.size() <= 20)) &&
+             (!('atualizadoPor' in data) || data.atualizadoPor == null || (data.atualizadoPor is string && data.atualizadoPor.size() <= 128)) &&
+             (!('atualizadoEm' in data) || data.atualizadoEm == null || data.atualizadoEm is timestamp || (data.atualizadoEm is string && data.atualizadoEm.size() <= 64)) &&
+             (!('criadoEm' in data) || data.criadoEm == null || data.criadoEm is timestamp || (data.criadoEm is string && data.criadoEm.size() <= 64));
+    }
+
+    // ===============================================================
+    // Regras de Acesso: Coleção authLookup
+    // ===============================================================
+    match /authLookup/{nip} {
+
+      // Consulta pontual por NIP exato de 8 dígitos para login pré-autenticação (sem enumeração)
+      allow get: if nip.matches('^[0-9]{8}$');
+
+      // Listagem restrita a administradores
+      allow list: if isAdmin();
+
+      // Criação e atualização restritas a administradores / gestores RBAC com validação estrutural
+      allow create, update: if isAuthenticated() &&
+                               (isAdmin() || isGovtechUserManager()) &&
+                               isValidAuthLookup(nip, request.resource.data);
+
+      // Exclusão restrita a administradores / gestores RBAC
+      allow delete: if isAuthenticated() && (isAdmin() || isGovtechUserManager());
+    }
+
+    // ===============================================================
+    // Regras de Acesso: Coleção usuarios
+    // ===============================================================
+    match /usuarios/{docId} {
+
+      // Leitura individual permitida ao próprio usuário (UID ou claim nip) ou gestor RBAC
+      allow get: if isAuthenticated() && (
+        request.auth.uid == docId ||
+        (request.auth.token.get('nip', '') != '' && request.auth.token.nip == docId) ||
+        isGovtechUserManager()
+      );
+
+      // Listagem completa restrita a gestores RBAC
+      allow list: if isAuthenticated() && isGovtechUserManager();
+
+      // Criação e atualização restritas a gestores RBAC com validação de schema e limites
+      allow create, update: if isAuthenticated() &&
+                               isGovtechUserManager() &&
+                               isValidUsuario(request.resource.data);
+
+      // Exclusão restrita a gestores RBAC
+      allow delete: if isAuthenticated() && isGovtechUserManager();
     }
 
     // ===============================================================
