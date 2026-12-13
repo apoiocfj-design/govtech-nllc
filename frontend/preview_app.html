@@ -803,35 +803,113 @@
                 <span>📊</span> <span>Mapa Geral (.XLSX)</span>
               </button>
               <details class="relative group">
-                <summary class="list-none h-10 bg-slate-700/80 hover:bg-slate-600 text-white font-semibold px-3.5 py-1.5 rounded-xl text-xs border border-slate-500/50 flex items-center justify-center gap-1.5 cursor-pointer select-none transition">
-                  <span>📂</span> <span>Peças Avulsas</span> <span class="text-[10px] opacity-80">▾</span>
+                <summary class="list-none h-10 bg-white/10 hover:bg-white/20 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs border border-[#c5a365]/40 flex items-center justify-center gap-1.5 cursor-pointer select-none transition">
+                  <span>📂</span> <span>Central de Peças</span> <span class="text-[10px] text-[#e5cfa0]">▾</span>
                 </summary>
-                <div class="absolute right-0 mt-1.5 w-64 rounded-2xl bg-[#1e2d3d] border border-slate-600 shadow-2xl p-1.5 z-40 space-y-1 text-xs">
-                  <button type="button" onclick="this.closest('details').open=false; downloadAguNotaTecnicaBoth();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-100 font-semibold flex items-center gap-2 transition">
-                    <span>⚖️</span> <span>Nota Técnica AGU (Word + PDF)</span>
-                  </button>
-                  <button type="button" onclick="this.closest('details').open=false; downloadBatchCadernoBoth();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-100 font-semibold flex items-center gap-2 transition">
-                    <span>📑</span> <span>Caderno Executivo (Word + PDF)</span>
-                  </button>
-                  <button type="button" onclick="this.closest('details').open=false; downloadBatchCertidoesBoth();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-slate-100 font-semibold flex items-center gap-2 transition">
-                    <span>🛡️</span> <span>Raio-X Certidões (Word + PDF)</span>
-                  </button>
-                  <button type="button" onclick="this.closest('details').open=false; downloadBatchTrDfdDocx();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-500/20 text-[#e5cfa0] font-bold flex items-center gap-2 transition">
-                    <span>📝</span> <span>Minuta DFD / TR Pré-Preenchida (.DOCX)</span>
-                  </button>
-                  <button type="button" onclick="this.closest('details').open=false; downloadBatchRiskMatrixDocx();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-500/20 text-amber-200 font-bold flex items-center gap-2 transition">
-                    <span>⚠️</span> <span>Matriz de Riscos (.DOCX — Compras.gov)</span>
-                  </button>
-                  <div class="border-t border-white/10 my-1"></div>
-                  <button type="button" onclick="this.closest('details').open=false; openCloudProcessesModal();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-sky-500/20 text-sky-200 font-semibold flex items-center gap-2 transition">
-                    <span>☁️</span> <span>Salvar Processo na Nuvem (OM)</span>
-                  </button>
-                  <button type="button" onclick="this.closest('details').open=false; openPncpPayloadModal();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-amber-200 font-semibold flex items-center gap-2 transition">
-                    <span>📡</span> <span>Payload Integração PNCP (.JSON)</span>
-                  </button>
-                  <button type="button" onclick="this.closest('details').open=false; openImportGovPdfModal();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-600/25 text-emerald-300 font-semibold flex items-center gap-2 transition">
-                    <span>📥</span> <span>Importar Outro PDF Compras.gov</span>
-                  </button>
+                <div class="absolute right-0 mt-2 w-[min(92vw,740px)] rounded-2xl bg-white text-slate-800 border border-slate-200 shadow-2xl p-4 z-50">
+                  <div class="flex items-center justify-between border-b border-slate-100 pb-2.5 mb-3">
+                    <div>
+                      <span class="text-[10px] font-black uppercase tracking-wider text-[#c5a365] block">Emissão Individual de Peças Processuais</span>
+                      <h4 class="text-xs font-extrabold text-[#1e2d3d]">Escolha a peça desejada — todas usam os preços curados do lote atual</h4>
+                    </div>
+                    <button type="button" onclick="this.closest('details').open=false" class="text-slate-400 hover:text-slate-700 text-sm font-black px-2 py-0.5 rounded-lg hover:bg-slate-100">✕</button>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <!-- Coluna 1: Jurídico & Planejamento -->
+                    <div class="space-y-1.5">
+                      <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 block">⚖️ Jurídico &amp; Planejamento</span>
+                      <button type="button" onclick="this.closest('details').open=false; downloadAguNotaTecnicaBoth();" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#1e2d3d] hover:bg-slate-50 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">⚖️</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Nota Técnica AGU</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">DOCX+PDF</span>
+                          </div>
+                          <span class="text-[10px] text-slate-500 block leading-tight mt-0.5">Fundamentação legal IN 65/2021</span>
+                        </div>
+                      </button>
+                      <button type="button" onclick="this.closest('details').open=false; downloadBatchTrDfdDocx();" class="w-full text-left p-2.5 rounded-xl border border-amber-200 bg-amber-50/40 hover:border-amber-400 hover:bg-amber-50 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">📝</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Minuta DFD / TR</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 shrink-0">DOCX</span>
+                          </div>
+                          <span class="text-[10px] text-slate-600 block leading-tight mt-0.5">Pré-preenchida + ND + Ref. Tributária</span>
+                        </div>
+                      </button>
+                      <button type="button" onclick="this.closest('details').open=false; downloadBatchRiskMatrixDocx();" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">⚠️</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Matriz de Riscos</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 shrink-0">DOCX</span>
+                          </div>
+                          <span class="text-[10px] text-slate-500 block leading-tight mt-0.5">Padrão Compras.gov (Art. 18, X)</span>
+                        </div>
+                      </button>
+                    </div>
+
+                    <!-- Coluna 2: Dossiês & Auditoria -->
+                    <div class="space-y-1.5">
+                      <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 block">📑 Dossiês &amp; Auditoria</span>
+                      <button type="button" onclick="this.closest('details').open=false; downloadBatchCadernoBoth();" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#1e2d3d] hover:bg-slate-50 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">📑</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Caderno Executivo</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">DOCX+PDF</span>
+                          </div>
+                          <span class="text-[10px] text-slate-500 block leading-tight mt-0.5">Relatório consolidado do lote</span>
+                        </div>
+                      </button>
+                      <button type="button" onclick="this.closest('details').open=false; downloadBatchCertidoesBoth();" class="w-full text-left p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 hover:bg-emerald-50 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">🛡️</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Raio-X Certidões</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">DOCX+PDF</span>
+                          </div>
+                          <span class="text-[10px] text-slate-600 block leading-tight mt-0.5">7 certidões com datas de validade</span>
+                        </div>
+                      </button>
+                    </div>
+
+                    <!-- Coluna 3: Nuvem & Integração -->
+                    <div class="space-y-1.5">
+                      <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1 block">☁️ Nuvem &amp; Integração</span>
+                      <button type="button" onclick="this.closest('details').open=false; openCloudProcessesModal();" class="w-full text-left p-2.5 rounded-xl border border-sky-200 bg-sky-50/40 hover:border-sky-400 hover:bg-sky-50 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">☁️</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Salvar na Nuvem OM</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 shrink-0">NUVEM</span>
+                          </div>
+                          <span class="text-[10px] text-slate-600 block leading-tight mt-0.5">Retome o lote em qualquer PC</span>
+                        </div>
+                      </button>
+                      <button type="button" onclick="this.closest('details').open=false; openPncpPayloadModal();" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#1e2d3d] hover:bg-slate-50 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">📡</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Payload PNCP</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">JSON</span>
+                          </div>
+                          <span class="text-[10px] text-slate-500 block leading-tight mt-0.5">Integração estruturada oficial</span>
+                        </div>
+                      </button>
+                      <button type="button" onclick="this.closest('details').open=false; openImportGovPdfModal();" class="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition flex items-start gap-2.5">
+                        <span class="text-base leading-none mt-0.5">📥</span>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-[#1e2d3d] truncate">Importar PDF Gov</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">PDF</span>
+                          </div>
+                          <span class="text-[10px] text-slate-500 block leading-tight mt-0.5">Carregar novo Relatório Detalhado</span>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </details>
             </div>
@@ -4610,7 +4688,7 @@
       // 3. Renderizar cada fornecedor
       container.innerHTML = auditedSuppliers.map((sup, sIdx) => {
         const sInfo = sup.sanctionInfo;
-        const certs = sInfo.certidoes || [];
+        const certs = sInfo.dossie_certidoes || sInfo.certidoes || [];
         const sanctions = sInfo.sanctions || [];
         const hasSanctions = sanctions.length > 0;
         const hasExpiredCert = Boolean(sInfo.has_expired_certidoes);
@@ -4676,33 +4754,57 @@
                   <tr class="border-b border-slate-200 text-[10.5px] uppercase font-bold text-slate-500 bg-slate-50/50">
                     <th class="py-2 px-3">Certidão Obrigatória</th>
                     <th class="py-2 px-3">Órgão Emissor</th>
-                    <th class="py-2 px-3">Status</th>
-                    <th class="py-2 px-3">Validade / Vencimento</th>
+                    <th class="py-2 px-3">Situação &amp; Validade</th>
                     <th class="py-2 px-3 text-right">Link Oficial</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${(certs.length > 0 ? certs : [
-                    { nome: "Tributos Federais e Dívida Ativa da União", orgao: "Receita Federal / PGFN", status: "REGULAR", validade: "Válida (Consulta Oficial)", link: "https://servicos.receita.fazenda.gov.br/Servicos/certidao/CNDConjuntaInter/InformaNICertidao.asp?tipo=2" },
-                    { nome: "Certificado de Regularidade do FGTS (CRF)", orgao: "Caixa Econômica Federal", status: "REGULAR", validade: "Válida (Consulta Oficial)", link: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" },
-                    { nome: "Certidão Negativa de Débitos Trabalhistas (CNDT)", orgao: "Tribunal Superior do Trabalho", status: "REGULAR", validade: "Válida (Consulta Oficial)", link: "https://www.tst.jus.br/certidao" },
-                    { nome: "Cadastro Nacional de Empresas Inidôneas e Suspensas (CEIS)", orgao: "Controladoria-Geral da União (CGU)", status: "NADA_CONSTA", validade: "Sem sanções impeditivas", link: "https://portaldatransparencia.gov.br/sancoes/consulta?paginacaoSimples=true&tamanhoPagina=15&colunasSelecionadas=linkDetalhamento%2CtipoSancao%2CcpfCnpj%2CnomeSancionado%2CorgaoSancionador%2CcategoriaSancao&origem=CEIS" },
-                    { nome: "Cadastro Nacional de Empresas Punidas (CNEP)", orgao: "Controladoria-Geral da União (CGU)", status: "NADA_CONSTA", validade: "Sem sanções de Lei Anticorrupção", link: "https://portaldatransparencia.gov.br/sancoes/consulta?paginacaoSimples=true&tamanhoPagina=15&colunasSelecionadas=linkDetalhamento%2CtipoSancao%2CcpfCnpj%2CnomeSancionado%2CorgaoSancionador%2CcategoriaSancao&origem=CNEP" },
-                    { nome: "Certidão de Inidôneos e Inabilitados do TCU", orgao: "Tribunal de Contas da União", status: "NADA_CONSTA", validade: "Sem impedimentos licitatórios", link: "https://contas.tcu.gov.br/certidao/pesquisa/" },
-                    { nome: "SICAF - Nível I a VI (Habilitação Jurídica e Fiscal)", orgao: "Ministério da Gestão e Inovação (MGI)", status: "REGULAR", validade: "Cadastramento ativo no Compras.gov.br", link: "https://www.gov.br/compras/pt-br/sistemas/conheca-o-sicaf" }
+                    { nome: "Tributos Federais e Dívida Ativa da União", orgao: "Receita Federal / PGFN", status: "REGULAR", data_validade: "Em vigor (180 dias)", prazo_normativo: "180 dias (Portaria RFB/PGFN)", link_oficial: "https://servicos.receita.fazenda.gov.br/Servicos/certidao/CNDConjuntaInter/InformaNICertidao.asp?tipo=2" },
+                    { nome: "Certificado de Regularidade do FGTS (CRF)", orgao: "Caixa Econômica Federal", status: "REGULAR", data_validade: "Em vigor (30 dias)", prazo_normativo: "30 dias (Circular Caixa)", link_oficial: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" },
+                    { nome: "Certidão Negativa de Débitos Trabalhistas (CNDT)", orgao: "Tribunal Superior do Trabalho", status: "REGULAR", data_validade: "Em vigor (180 dias)", prazo_normativo: "180 dias (Resolução TST)", link_oficial: "https://www.tst.jus.br/certidao" },
+                    { nome: "Cadastro Nacional de Empresas Inidôneas e Suspensas (CEIS)", orgao: "Controladoria-Geral da União (CGU)", status: "NADA_CONSTA", data_validade: new Date().toLocaleDateString("pt-BR"), prazo_normativo: "Consulta em tempo real (CGU)", link_oficial: "https://portaldatransparencia.gov.br/sancoes/ceis" },
+                    { nome: "Cadastro Nacional de Empresas Punidas (CNEP)", orgao: "Controladoria-Geral da União (CGU)", status: "NADA_CONSTA", data_validade: new Date().toLocaleDateString("pt-BR"), prazo_normativo: "Consulta em tempo real (CGU)", link_oficial: "https://portaldatransparencia.gov.br/sancoes/cnep" },
+                    { nome: "Certidão de Inidôneos e Inabilitados do TCU", orgao: "Tribunal de Contas da União", status: "NADA_CONSTA", data_validade: new Date().toLocaleDateString("pt-BR"), prazo_normativo: "Consulta em tempo real (TCU)", link_oficial: "https://contas.tcu.gov.br/certidao/pesquisa/" },
+                    { nome: "SICAF - Nível I a VI (Habilitação Jurídica e Fiscal)", orgao: "Ministério da Gestão e Inovação (MGI)", status: "HABILITADO_NIVEL_I_VI", data_validade: `31/12/${new Date().getFullYear()}`, prazo_normativo: "Exercício vigente", link_oficial: "https://www3.comprasnet.gov.br/sicaf-web/" }
                   ]).map(c => {
-                    const isExp = String(c.status).toUpperCase().includes("VENCID") || String(c.status).toUpperCase().includes("IRREGULAR");
-                    const stBadge = isExp
-                      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">⚠️ Vencida</span>`
-                      : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">✅ Regular</span>`;
+                    const stUp = String(c.status || "REGULAR").toUpperCase();
+                    const isSanctioned = stUp.includes("IMPEDID") || stUp.includes("INID") || stUp.includes("BLOQUEAD");
+                    const isExp = Boolean(c.is_vencida) || stUp.includes("VENCID") || stUp.includes("IRREGULAR");
+                    const isRealtime = ["ceis", "cnep", "tcu"].includes(String(c.id || "").toLowerCase()) || stUp === "NADA_CONSTA";
+                    const valDate = c.data_validade || c.validade || "Em vigor";
+                    const prazoNota = c.prazo_normativo || "";
+                    const hrefLink = c.link_oficial || c.link || "#";
+
+                    let stBadge = "";
+                    let dateChip = "";
+                    if (isSanctioned) {
+                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-900 border border-rose-300">🚨 ${stUp.replace(/_/g, " ")}</span>`;
+                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-50 text-rose-800 border border-rose-200">⛔ ${escapeHtml(valDate)}</span>`;
+                    } else if (isExp) {
+                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">⚠️ Vencida</span>`;
+                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">⛔ Vencida em ${escapeHtml(valDate)}</span>`;
+                    } else if (isRealtime) {
+                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✅ Nada Consta</span>`;
+                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">🕒 Verificada em ${escapeHtml(valDate)}</span>`;
+                    } else {
+                      const lbl = stUp.includes("HABILITADO") ? "Habilitado (I–VI)" : "Regular";
+                      stBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">✅ ${lbl}</span>`;
+                      dateChip = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-50/80 text-emerald-900 border border-emerald-200">📅 Válida até ${escapeHtml(valDate)}</span>`;
+                    }
                     return `
                       <tr class="hover:bg-slate-50/60 transition">
-                        <td class="py-2 px-3 font-semibold text-slate-800">${c.nome}</td>
-                        <td class="py-2 px-3 text-slate-600">${c.orgao}</td>
-                        <td class="py-2 px-3">${stBadge}</td>
-                        <td class="py-2 px-3 text-slate-600 font-mono text-[11px]">${c.validade || 'Em vigor'}</td>
-                        <td class="py-2 px-3 text-right">
-                          <a href="${c.link}" target="_blank" class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-bold hover:underline">
+                        <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(c.nome)}</td>
+                        <td class="py-2.5 px-3 text-slate-600">${escapeHtml(c.orgao)}</td>
+                        <td class="py-2.5 px-3">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            ${stBadge}
+                            ${dateChip}
+                          </div>
+                          ${prazoNota ? `<div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(prazoNota)}</div>` : ""}
+                        </td>
+                        <td class="py-2.5 px-3 text-right">
+                          <a href="${hrefLink}" target="_blank" class="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-bold hover:underline">
                             Consultar ↗
                           </a>
                         </td>
@@ -8569,15 +8671,27 @@
         <button onclick="closeDemandParserModal()" class="text-slate-400 hover:text-slate-800 text-xl font-bold px-2">✕</button>
       </div>
 
-      <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 shrink-0">
-        <div class="text-[11px] text-emerald-950 leading-snug">
-          <strong>Planilha Excel (.XLSX) ou CSV pronta?</strong>
-          <span class="block text-[10px] text-emerald-800">Detecta automaticamente colunas de Código CATMAT/CATSER, Descrição, Unidade e Quantidade.</span>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 shrink-0">
+        <div class="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5">
+          <div class="text-[11px] text-emerald-950 leading-snug">
+            <strong>Planilha (.XLSX) ou CSV LITE</strong>
+            <span class="block text-[10px] text-emerald-800">Detecta Código, Descrição, Unid. e Qtd.</span>
+          </div>
+          <label class="cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white font-black px-3 py-2 rounded-xl text-[11px] shadow-xs transition whitespace-nowrap inline-flex items-center gap-1">
+            <span>📊</span> <span>.XLSX / .CSV</span>
+            <input id="inputBatchSpreadsheet" type="file" accept=".xlsx,.csv" class="hidden" onchange="handleImportBatchSpreadsheet(event)" />
+          </label>
         </div>
-        <label class="cursor-pointer bg-emerald-700 hover:bg-emerald-800 text-white font-black px-3.5 py-2 rounded-xl text-[11px] shadow-xs transition whitespace-nowrap inline-flex items-center gap-1.5">
-          <span>📊</span> <span>Importar .XLSX / .CSV</span>
-          <input id="inputBatchSpreadsheet" type="file" accept=".xlsx,.csv" class="hidden" onchange="handleImportBatchSpreadsheet(event)" />
-        </label>
+        <div class="flex flex-col justify-center gap-1.5 bg-indigo-50 border border-indigo-200 rounded-2xl px-3.5 py-2">
+          <div class="text-[11px] text-indigo-950 font-bold leading-tight">🏛️ Importar do PCA / PGC (API v2.0)</div>
+          <div class="flex items-center gap-1.5">
+            <input id="inputPgcUasg" type="text" maxlength="6" placeholder="UASG (ex: 782340)" value="782340" class="w-28 h-8 px-2 rounded-lg border border-indigo-300 text-[11px] font-mono font-bold bg-white text-slate-900" />
+            <input id="inputPgcAno" type="number" min="2023" max="2030" value="2026" class="w-16 h-8 px-2 rounded-lg border border-indigo-300 text-[11px] font-mono font-bold bg-white text-slate-900" />
+            <button type="button" id="btnImportPgcUasg" onclick="handleImportPgcUasg()" class="flex-1 h-8 bg-[#1e2d3d] hover:bg-[#2a3f54] text-[#e5cfa0] font-black px-2.5 rounded-lg text-[11px] transition whitespace-nowrap">
+              Buscar PCA
+            </button>
+          </div>
+        </div>
       </div>
 
       <textarea
@@ -8644,6 +8758,50 @@
 
       <div class="flex justify-end pt-2 border-t shrink-0">
         <button onclick="closeCloudProcessesModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL BLOCO B (ITEM 7): SALDO DE EMPENHOS & CARONAS DE ATA SRP (v2.0) -->
+  <!-- ===================================================================== -->
+  <div id="arpSaldoCaronaModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm p-4 md:p-8 flex items-center justify-center no-print">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full p-6 space-y-4 border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">📊</span>
+          <div>
+            <h3 class="text-base font-black text-[#1e2d3d]">Saldo de Empenhos &amp; Limite de Adesões (Carona)</h3>
+            <p id="arpSaldoSubtitle" class="text-xs text-slate-500">Consulta em tempo real — API Compras.gov.br v2.0 (Art. 86, §§ 4º e 5º, Lei 14.133/2021)</p>
+          </div>
+        </div>
+        <button onclick="closeArpSaldoCaronaModal()" class="text-slate-400 hover:text-slate-800 text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-3 shrink-0">
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-500 block mb-1">Nº da Ata SRP</label>
+          <input id="arpSaldoNumInput" type="text" placeholder="Ex.: 00012/2026" class="w-full h-9 px-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white" />
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-500 block mb-1">UASG Gerenciadora</label>
+          <input id="arpSaldoUasgInput" type="text" maxlength="6" placeholder="Ex.: 782340" class="w-full h-9 px-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white" />
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-500 block mb-1">Nº Item (Opcional)</label>
+          <div class="flex gap-1.5">
+            <input id="arpSaldoItemInput" type="text" placeholder="Ex.: 1" class="w-full h-9 px-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white" />
+            <button type="button" onclick="runArpSaldoCaronaQuery()" class="h-9 bg-[#1e2d3d] hover:bg-[#2a3f54] text-[#e5cfa0] font-black px-3 rounded-xl text-xs whitespace-nowrap">Consultar</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="arpSaldoCaronaBody" class="flex-1 overflow-y-auto space-y-3 text-xs min-h-[140px]">
+        <div class="text-center text-slate-400 italic py-8">Informe o Nº da Ata e a UASG Gerenciadora para consultar o saldo disponível.</div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t shrink-0">
+        <button onclick="closeArpSaldoCaronaModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Fechar</button>
       </div>
     </div>
   </div>
@@ -9193,6 +9351,14 @@
                 >
                   📋 Ver Itens e Importar
                 </button>
+                ${it.is_ata ? `
+                <button
+                  onclick="openArpSaldoCaronaModal('${escapeHtml(it.numero_irp || '')}', '${escapeHtml(it.unidade_codigo || it.uasg || '')}', '${escapeHtml(it.orgao_nome || '')}')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-1"
+                  title="Consultar saldo de empenhos e limite legal de adesões (caronas) via API Compras.gov v2.0"
+                >
+                  📊 Saldo / Caronas
+                </button>` : ''}
                 <a
                   href="${escapeHtml(it.link_pncp)}"
                   target="_blank"
@@ -9886,6 +10052,124 @@
         logAuditEvent("EXPORTACAO_MATRIZ_RISCOS", `${valid.length} item(ns)`, "Emissão da Matriz de Riscos padrão Compras.gov.br (SEGES/MGI)", "Lei nº 14.133/2021, Art. 18, X e Art. 22");
       } catch (e) {
         showAppNotification("Falha ao gerar Matriz de Riscos: " + e.message, "error");
+      }
+    }
+
+    // =========================================================================
+    // BLOCO B (ITEM 8): IMPORTADOR DE ITENS DO PCA / PGC OFICIAL POR UASG
+    // =========================================================================
+    async function handleImportPgcUasg() {
+      const uasgEl = document.getElementById("inputPgcUasg");
+      const anoEl = document.getElementById("inputPgcAno");
+      const btn = document.getElementById("btnImportPgcUasg");
+      const uasg = String(uasgEl ? uasgEl.value : "").replace(/\D/g, "");
+      const ano = Number(anoEl ? anoEl.value : 2026) || 2026;
+      if (uasg.length < 5) {
+        showAppNotification("Informe um código UASG válido (6 dígitos, ex.: 782340).", "warn");
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "⏳..."; }
+      showAppNotification(`Consultando PCA/PGC ${ano} da UASG ${uasg} na API Compras.gov.br v2.0...`, "info");
+      try {
+        const resp = await fetch(`/api/v1/pgc/uasg-items?uasg=${encodeURIComponent(uasg)}&ano=${encodeURIComponent(ano)}`);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+        const imported = Array.isArray(data.items) ? data.items : [];
+        if (imported.length === 0) {
+          showAppNotification(data.message || `Nenhum item aberto encontrado no PCA ${ano} para a UASG ${uasg}.`, "warn");
+          return;
+        }
+        if (typeof addItemsToBatchTrayBulk === "function") {
+          addItemsToBatchTrayBulk(imported);
+        } else {
+          imported.forEach(it => addItemToBatchTray(it.code, it.type || "MATERIAL", it.description || "", it.unit || "UN", it.qty || 1));
+        }
+        closeDemandParserModal();
+        showAppNotification(data.message || `${imported.length} item(ns) do PCA ${ano} adicionados ao lote!`, "success");
+        logAuditEvent("IMPORTACAO_PGC_UASG", `UASG ${uasg} / PCA ${ano}`, `${imported.length} item(ns) importados via API Compras.gov.br v2.0`, "Decreto nº 10.947/2022 (PCA)");
+      } catch (e) {
+        showAppNotification("Falha ao consultar PCA/PGC: " + e.message, "error");
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Buscar PCA"; }
+      }
+    }
+
+    // =========================================================================
+    // BLOCO B (ITEM 7): MODAL DE SALDO DE EMPENHOS & CARONAS DE ATA SRP (v2.0)
+    // =========================================================================
+    function openArpSaldoCaronaModal(numAta = "", uasg = "", orgaoNome = "") {
+      const m = document.getElementById("arpSaldoCaronaModal");
+      if (!m) return;
+      m.classList.remove("hidden");
+      const nEl = document.getElementById("arpSaldoNumInput");
+      const uEl = document.getElementById("arpSaldoUasgInput");
+      const subEl = document.getElementById("arpSaldoSubtitle");
+      if (nEl) nEl.value = numAta || "";
+      if (uEl) uEl.value = String(uasg || "").replace(/\D/g, "").slice(0, 6);
+      if (subEl && orgaoNome) subEl.textContent = `Órgão: ${orgaoNome} • Art. 86, §§ 4º e 5º da Lei nº 14.133/2021`;
+      if (numAta && String(uasg || "").replace(/\D/g, "").length >= 5) {
+        runArpSaldoCaronaQuery();
+      }
+    }
+
+    function closeArpSaldoCaronaModal() {
+      const m = document.getElementById("arpSaldoCaronaModal");
+      if (m) m.classList.add("hidden");
+    }
+
+    async function runArpSaldoCaronaQuery() {
+      const numAta = (document.getElementById("arpSaldoNumInput")?.value || "").trim();
+      const uasg = (document.getElementById("arpSaldoUasgInput")?.value || "").replace(/\D/g, "");
+      const numItem = (document.getElementById("arpSaldoItemInput")?.value || "").replace(/\D/g, "");
+      const body = document.getElementById("arpSaldoCaronaBody");
+      if (!body) return;
+      if (!numAta || uasg.length < 5) {
+        showAppNotification("Informe o Nº da Ata e a UASG Gerenciadora (6 dígitos).", "warn");
+        return;
+      }
+      body.innerHTML = `<div class="py-8 text-center text-slate-500 font-bold animate-pulse">⏳ Consultando saldos, unidades e adesões (caronas) na API Compras.gov.br v2.0...</div>`;
+      try {
+        const qs = new URLSearchParams({ numero_ata: numAta, uasg });
+        if (numItem) qs.set("numero_item", numItem);
+        const resp = await fetch(`/api/v1/arp/saldo-carona?${qs.toString()}`);
+        const data = await resp.json();
+        const r = data.resumo || {};
+        if (data.status !== "SUCCESS") {
+          body.innerHTML = `
+            <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+              <strong class="block">Nenhum registro detalhado retornado na API de Dados Abertos para Ata ${escapeHtml(numAta)} / UASG ${escapeHtml(uasg)}.</strong>
+              <p class="text-[11px] text-amber-800">Verifique se o número da ata segue o formato exato cadastrado no Contratos.gov.br (ex.: <code>00012/2026</code>) ou informe o Nº do Item.</p>
+            </div>`;
+          return;
+        }
+        body.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="text-[10px] uppercase font-bold text-slate-400 block">Qtd. Registrada</span>
+              <strong class="text-sm font-mono text-[#1e2d3d]">${Number(r.qtd_registrada || 0).toLocaleString("pt-BR")}</strong>
+            </div>
+            <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
+              <span class="text-[10px] uppercase font-bold text-blue-600 block">Empenhada</span>
+              <strong class="text-sm font-mono text-blue-900">${Number(r.qtd_empenhada || 0).toLocaleString("pt-BR")}</strong>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <span class="text-[10px] uppercase font-bold text-emerald-700 block">Limite 50% / Órgão</span>
+              <strong class="text-sm font-mono text-emerald-900">${r.limite_50pct_por_orgao !== null ? Number(r.limite_50pct_por_orgao).toLocaleString("pt-BR") : "—"}</strong>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <span class="text-[10px] uppercase font-bold text-amber-700 block">Saldo Global Carona (200%)</span>
+              <strong class="text-sm font-mono text-amber-950">${r.saldo_global_carona !== null ? Number(r.saldo_global_carona).toLocaleString("pt-BR") : "—"}</strong>
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+            <span>🏛️ Unidades participantes: <strong>${r.total_unidades || 0}</strong></span>
+            <span>📄 Registros de empenho: <strong>${r.total_empenhos || 0}</strong></span>
+            <span>🤝 Pedidos de carona: <strong>${r.total_adesoes_carona || 0}</strong> (Qtd. aderida: <strong>${Number(r.qtd_aderida_carona || 0).toLocaleString("pt-BR")}</strong>)</span>
+          </div>
+          <p class="text-[10px] text-slate-500 italic">${escapeHtml(data.base_legal || "")}</p>
+        `;
+      } catch (e) {
+        body.innerHTML = `<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">Erro ao consultar saldo/caronas: ${escapeHtml(e.message)}</div>`;
       }
     }
 

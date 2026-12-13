@@ -30,6 +30,8 @@ _HEADERS = {
 
 _nd_cache = BoundedTTLCache(maxsize=1024, ttl_seconds=12 * 3600)
 _sicaf_cache = BoundedTTLCache(maxsize=1024, ttl_seconds=6 * 3600)
+_arp_saldo_cache = BoundedTTLCache(maxsize=512, ttl_seconds=1800)
+_pgc_cache = BoundedTTLCache(maxsize=256, ttl_seconds=1800)
 
 
 def _format_nd_code(raw_code: str) -> str:
@@ -187,3 +189,259 @@ def fetch_sicaf_supplier_info(cnpj: str, timeout: float = 6.0) -> Dict[str, Any]
 
     _sicaf_cache.set(digits, out)
     return out
+
+
+def fetch_arp_saldo_e_caronas(
+    numero_ata: str,
+    unidade_gerenciadora: str,
+    numero_item: Optional[str] = None,
+    timeout: float = 8.0,
+) -> Dict[str, Any]:
+    """
+    BLOCO B (ITEM 7): Consulta sob demanda saldos de empenho, unidades participantes e adesões ("caronas")
+    de uma Ata de Registro de Preços (ARP) via API Compras.gov.br v2.0 (Jan/2026):
+      - /modulo-arp/4_consultarEmpenhosSaldoItem
+      - /modulo-arp/5_consultarAdesoesItem
+      - /modulo-arp/3_consultarUnidadesItem
+    """
+    ata_clean = str(numero_ata or "").strip()
+    uasg_clean = re.sub(r"\D", "", str(unidade_gerenciadora or ""))[:6]
+    item_clean = re.sub(r"\D", "", str(numero_item or ""))
+
+    if not ata_clean or len(uasg_clean) < 5:
+        return {
+            "status": "INVALID_PARAMS",
+            "message": "Informe o número da Ata e a UASG gerenciadora (6 dígitos).",
+        }
+
+    cache_key = f"ARP:{uasg_clean}:{ata_clean}:{item_clean}"
+    cached = _arp_saldo_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    empenhos: List[Dict[str, Any]] = []
+    adesoes: List[Dict[str, Any]] = []
+    unidades: List[Dict[str, Any]] = []
+
+    try:
+        r_emp = requests.get(
+            f"{COMPRAS_GOV_API_BASE}/modulo-arp/4_consultarEmpenhosSaldoItem",
+            params={
+                "numeroAta": ata_clean,
+                "unidadeGerenciadora": uasg_clean,
+                "pagina": 1,
+                "tamanhoPagina": 50,
+            },
+            headers=_HEADERS,
+            timeout=timeout,
+        )
+        if r_emp.status_code == 200:
+            empenhos = r_emp.json().get("resultado") or []
+    except Exception:
+        pass
+
+    try:
+        r_unid = requests.get(
+            f"{COMPRAS_GOV_API_BASE}/modulo-arp/3_consultarUnidadesItem",
+            params={
+                "numeroAta": ata_clean,
+                "unidadeGerenciadora": uasg_clean,
+                "pagina": 1,
+                "tamanhoPagina": 50,
+            },
+            headers=_HEADERS,
+            timeout=timeout,
+        )
+        if r_unid.status_code == 200:
+            unidades = r_unid.json().get("resultado") or []
+    except Exception:
+        pass
+
+    if item_clean:
+        try:
+            r_ad = requests.get(
+                f"{COMPRAS_GOV_API_BASE}/modulo-arp/5_consultarAdesoesItem",
+                params={
+                    "numeroAta": ata_clean,
+                    "unidadeGerenciadora": uasg_clean,
+                    "numeroItem": item_clean,
+                    "pagina": 1,
+                    "tamanhoPagina": 50,
+                },
+                headers=_HEADERS,
+                timeout=timeout,
+            )
+            if r_ad.status_code == 200:
+                adesoes = r_ad.json().get("resultado") or []
+        except Exception:
+            pass
+
+    qtd_registrada = sum(float(u.get("quantidadeRegistrada") or u.get("quantidadeHomologada") or 0) for u in unidades)
+    qtd_empenhada = sum(float(e.get("quantidadeEmpenhada") or 0) for e in empenhos)
+    saldo_empenho = sum(float(e.get("saldoEmpenho") or e.get("quantidadeSaldo") or 0) for e in empenhos)
+    qtd_aderida = sum(float(a.get("quantidadeSolicitada") or a.get("quantidadeAprovada") or 0) for a in adesoes)
+
+    # Limites legais Art. 86, §§ 4º e 5º da Lei nº 14.133/2021 (50% por órgão / 200% global)
+    limite_por_orgao = round(qtd_registrada * 0.5, 2) if qtd_registrada > 0 else None
+    limite_global_carona = round(qtd_registrada * 2.0, 2) if qtd_registrada > 0 else None
+    saldo_global_carona = round(max(0.0, limite_global_carona - qtd_aderida), 2) if limite_global_carona is not None else None
+
+    out = {
+        "status": "SUCCESS" if (empenhos or unidades or adesoes) else "NO_DATA",
+        "numero_ata": ata_clean,
+        "unidade_gerenciadora": uasg_clean,
+        "numero_item": item_clean or None,
+        "resumo": {
+            "total_unidades": len(unidades),
+            "total_empenhos": len(empenhos),
+            "total_adesoes_carona": len(adesoes),
+            "qtd_registrada": round(qtd_registrada, 2),
+            "qtd_empenhada": round(qtd_empenhada, 2),
+            "saldo_empenho": round(saldo_empenho, 2),
+            "qtd_aderida_carona": round(qtd_aderida, 2),
+            "limite_50pct_por_orgao": limite_por_orgao,
+            "limite_200pct_global": limite_global_carona,
+            "saldo_global_carona": saldo_global_carona,
+        },
+        "unidades": unidades[:20],
+        "empenhos": empenhos[:20],
+        "adesoes": adesoes[:20],
+        "base_legal": "Art. 86, §§ 4º e 5º da Lei nº 14.133/2021 (50% por órgão não participante; 200% limite global de adesões).",
+        "source": "API Dados Abertos Compras.gov.br v2.0 (Módulo ARP)",
+    }
+    _arp_saldo_cache.set(cache_key, out)
+    return out
+
+
+def fetch_pgc_items_by_uasg(
+    codigo_uasg: str,
+    ano_pca: int = 2026,
+    orgao_override: str = "",
+    timeout: float = 8.0,
+) -> Dict[str, Any]:
+    """
+    BLOCO B (ITEM 8): Resolve a UASG via `/modulo-uasg/1_consultarUasg` e importa itens planejados
+    do Plano de Contratações Anual (PCA/PGC) via `/modulo-pgc/1_consultarPgcDetalhe`
+    prontos para carga em bloco no Passo 1 (Montar o Lote).
+    """
+    uasg = re.sub(r"\D", "", str(codigo_uasg or ""))[:6]
+    ano = max(2023, min(int(ano_pca or 2026), 2030))
+    if len(uasg) < 5:
+        return {"status": "ERROR", "error": "Informe um código UASG válido (6 dígitos, ex.: 782340).", "items": []}
+
+    cache_key = f"PGC:{uasg}:{ano}:{orgao_override}"
+    cached = _pgc_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    uasg_info: Dict[str, Any] = {"codigo_uasg": uasg, "nome_uasg": "", "uf": "", "codigo_orgao": ""}
+    candidate_orgaos: List[str] = []
+    if orgao_override and str(orgao_override).strip().isdigit():
+        candidate_orgaos.append(str(orgao_override).strip())
+
+    try:
+        r_u = requests.get(
+            f"{COMPRAS_GOV_API_BASE}/modulo-uasg/1_consultarUasg",
+            params={"codigoUasg": uasg, "statusUasg": "true", "pagina": 1},
+            headers=_HEADERS,
+            timeout=timeout,
+        )
+        if r_u.status_code == 200:
+            rows_u = r_u.json().get("resultado") or []
+            if rows_u:
+                u0 = rows_u[0]
+                uasg_info["nome_uasg"] = str(u0.get("nomeUasg") or "").strip()
+                uasg_info["uf"] = str(u0.get("siglaUf") or "").strip()
+                cod_org = str(u0.get("codigoOrgao") or "").strip()
+                uasg_info["codigo_orgao"] = cod_org
+                if cod_org and cod_org not in candidate_orgaos:
+                    candidate_orgaos.append(cod_org)
+                cod_sup = str(u0.get("codigoOrgaoSuperior") or "").strip()
+                if cod_sup and cod_sup not in candidate_orgaos:
+                    candidate_orgaos.append(cod_sup)
+    except Exception:
+        pass
+
+    # Fallback para Marinha / Defesa se a UASG começar com 7 (padrão OM da Marinha)
+    if uasg.startswith("7"):
+        for fallback_org in ("52131", "52000"):
+            if fallback_org not in candidate_orgaos:
+                candidate_orgaos.append(fallback_org)
+
+    raw_rows: List[Dict[str, Any]] = []
+    used_orgao = ""
+    for org_code in candidate_orgaos[:3]:
+        try:
+            r_pgc = requests.get(
+                f"{COMPRAS_GOV_API_BASE}/modulo-pgc/1_consultarPgcDetalhe",
+                params={
+                    "orgao": org_code,
+                    "anoPcaProjetoCompra": ano,
+                    "codigoUasg": uasg,
+                    "pagina": 1,
+                    "tamanhoPagina": 100,
+                },
+                headers=_HEADERS,
+                timeout=timeout,
+            )
+            if r_pgc.status_code == 200:
+                res_list = r_pgc.json().get("resultado") or []
+                if res_list:
+                    raw_rows = res_list
+                    used_orgao = org_code
+                    break
+        except Exception:
+            continue
+
+    items_out: List[Dict[str, Any]] = []
+    seen_codes: set = set()
+    for row in raw_rows:
+        cod_raw = str(
+            row.get("codigoItem") or row.get("codigoCatalogo") or row.get("codigoPdm") or ""
+        ).strip()
+        cod_digits = re.sub(r"\D", "", cod_raw)
+        if not cod_digits or not cod_digits.isdigit():
+            continue
+        code_int = int(cod_digits)
+        if code_int <= 0 or code_int in seen_codes:
+            continue
+        seen_codes.add(code_int)
+
+        cat_raw = str(row.get("categoriaItemPcaNome") or row.get("tipoItem") or "MATERIAL").upper()
+        itype = "SERVICO" if ("SERVI" in cat_raw or cat_raw == "S") else "MATERIAL"
+        desc = str(row.get("descricaoItem") or row.get("descricao") or f"Item PGC {code_int}").strip()[:300]
+        unit = str(row.get("unidadeFornecimento") or row.get("unidadeMedida") or "UN").strip().upper()[:30]
+        try:
+            qty = max(1.0, float(row.get("quantidadeEstimada") or row.get("quantidade") or 1))
+        except (TypeError, ValueError):
+            qty = 1.0
+
+        items_out.append({
+            "code": code_int,
+            "type": itype,
+            "description": desc,
+            "unit": unit or "UN",
+            "qty": qty,
+            "selected": True,
+        })
+
+    out = {
+        "status": "SUCCESS" if items_out else "NO_DATA",
+        "uasg": uasg_info,
+        "ano_pca": ano,
+        "orgao_consultado": used_orgao or (candidate_orgaos[0] if candidate_orgaos else ""),
+        "total_imported": len(items_out),
+        "items": items_out[:200],
+        "message": (
+            f"{len(items_out)} item(ns) localizado(s) no PCA/PGC {ano} da UASG {uasg}"
+            + (f" ({uasg_info['nome_uasg']})" if uasg_info.get("nome_uasg") else "")
+            if items_out
+            else f"Nenhum item aberto localizado no PCA/PGC {ano} para a UASG {uasg}"
+            + (f" ({uasg_info['nome_uasg']})" if uasg_info.get("nome_uasg") else "")
+            + ". Algumas OMs publicam o PGC consolidado no órgão central ou ainda não enviaram o exercício."
+        ),
+        "source": "API Dados Abertos Compras.gov.br v2.0 (Módulo PGC + UASG)",
+    }
+    _pgc_cache.set(cache_key, out)
+    return out
+

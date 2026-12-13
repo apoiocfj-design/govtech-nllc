@@ -78,7 +78,12 @@ from pncp_extractor import (
 )
 from irp_client import search_irps, get_irp_detail
 from sanctions_checker import check_supplier_sanctions
-from gov_v2_enrichment import fetch_natureza_despesa, fetch_sicaf_supplier_info
+from gov_v2_enrichment import (
+    fetch_arp_saldo_e_caronas,
+    fetch_natureza_despesa,
+    fetch_pgc_items_by_uasg,
+    fetch_sicaf_supplier_info,
+)
 from risk_matrix_generator import build_risk_matrix_docx_bytes
 from audit_trail import audit_trail_manager
 from pncp_integration import build_pncp_procurement_payload, validate_pncp_payload
@@ -758,6 +763,28 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
             item_type = qs.get("item_type", ["MATERIAL"])[0]
             res_nd = fetch_natureza_despesa(int(code_str), item_type=item_type)
             self._send_json(200, res_nd)
+            return
+
+        # 2.56 BLOCO B (Item 7): Saldo Real de Empenhos e Limite de Adesões ("Caronas") de Ata SRP (API v2.0)
+        if path == "/api/v1/arp/saldo-carona":
+            numero_ata = qs.get("numero_ata", [""])[0]
+            uasg = qs.get("uasg", [""])[0]
+            numero_item = qs.get("numero_item", [""])[0] or None
+            res_arp = fetch_arp_saldo_e_caronas(numero_ata, uasg, numero_item=numero_item)
+            self._send_json(200, res_arp)
+            return
+
+        # 2.57 BLOCO B (Item 8): Importador de Itens do PCA / PGC Oficial por UASG + Ano (API v2.0)
+        if path == "/api/v1/pgc/uasg-items":
+            uasg = qs.get("uasg", [""])[0]
+            ano_str = qs.get("ano", ["2026"])[0]
+            orgao = qs.get("orgao", [""])[0]
+            try:
+                ano_int = int(ano_str)
+            except ValueError:
+                ano_int = 2026
+            res_pgc = fetch_pgc_items_by_uasg(uasg, ano_pca=ano_int, orgao_override=orgao)
+            self._send_json(200, res_pgc)
             return
 
         # 2.6 Inteligência de Risco e Bloqueio Cautelar (CEIS, CNEP, TCU - Art. 14, III e Art. 68 da Lei 14.133/2021)

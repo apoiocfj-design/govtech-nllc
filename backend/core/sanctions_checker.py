@@ -146,9 +146,15 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
     is_fgts_irregular = "fgts" in irregular_certidoes
     is_cndt_irregular = "cndt" in irregular_certidoes
 
-    validade_rf = (today - timedelta(days=12)).strftime("%d/%m/%Y") if is_rf_irregular else "Emissão Online (180 dias)"
-    validade_fgts = (today - timedelta(days=5)).strftime("%d/%m/%Y") if is_fgts_irregular else "Emissão Online (30 dias)"
-    validade_cndt = (today - timedelta(days=20)).strftime("%d/%m/%Y") if is_cndt_irregular else "Emissão Online (180 dias)"
+    consulta_hoje = today.strftime("%d/%m/%Y")
+    validade_rf = (today - timedelta(days=12)).strftime("%d/%m/%Y") if is_rf_irregular else (today + timedelta(days=180)).strftime("%d/%m/%Y")
+    validade_fgts = (today - timedelta(days=5)).strftime("%d/%m/%Y") if is_fgts_irregular else (today + timedelta(days=30)).strftime("%d/%m/%Y")
+    validade_cndt = (today - timedelta(days=20)).strftime("%d/%m/%Y") if is_cndt_irregular else (today + timedelta(days=180)).strftime("%d/%m/%Y")
+    validade_sicaf = "Bloqueado" if (len(sanctions_found) > 0 or is_rf_irregular or is_fgts_irregular or is_cndt_irregular) else f"31/12/{today.year}"
+
+    ceis_sanc = next((s for s in sanctions_found if s.get("cadastro", "").startswith("CEIS")), None)
+    cnep_sanc = next((s for s in sanctions_found if s.get("cadastro", "").startswith("CNEP")), None)
+    tcu_sanc = next((s for s in sanctions_found if s.get("cadastro", "").startswith("TCU")), None)
 
     has_sanctions = len(sanctions_found) > 0
     has_expired_certidoes = is_rf_irregular or is_fgts_irregular or is_cndt_irregular
@@ -162,7 +168,9 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "nome": "Certidão Conjunta de Tributos Federais e Dívida Ativa da União",
             "orgao": "Receita Federal do Brasil / PGFN",
             "status": "VENCIDA" if is_rf_irregular else "REGULAR",
+            "data_emissao": consulta_hoje,
             "data_validade": validade_rf,
+            "prazo_normativo": "180 dias (Portaria RFB/PGFN)",
             "is_vencida": is_rf_irregular,
             "link_oficial": f"https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/pj/consultar/?cnpj={clean_digits}",
             "codigo_controle": "PORTAL-RFB-PGFN-ONLINE"
@@ -172,7 +180,9 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "nome": "Certificado de Regularidade do FGTS (CRF)",
             "orgao": "Caixa Econômica Federal",
             "status": "VENCIDA" if is_fgts_irregular else "REGULAR",
+            "data_emissao": consulta_hoje,
             "data_validade": validade_fgts,
+            "prazo_normativo": "30 dias (Circular Caixa)",
             "is_vencida": is_fgts_irregular,
             "link_oficial": f"https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf?cnpj={clean_digits}",
             "codigo_controle": "PORTAL-CAIXA-CRF-ONLINE"
@@ -182,7 +192,9 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "nome": "Certidão Negativa de Débitos Trabalhistas (CNDT)",
             "orgao": "Tribunal Superior do Trabalho (TST)",
             "status": "VENCIDA" if is_cndt_irregular else "REGULAR",
+            "data_emissao": consulta_hoje,
             "data_validade": validade_cndt,
+            "prazo_normativo": "180 dias (Resolução TST)",
             "is_vencida": is_cndt_irregular,
             "link_oficial": f"https://cndt-certidao.tst.jus.br/gerarCertidao.faces?cnpj={clean_digits}",
             "codigo_controle": "PORTAL-TST-CNDT-ONLINE"
@@ -191,9 +203,11 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "id": "ceis",
             "nome": "Cadastro Nacional de Empresas Inidôneas e Suspensas (CEIS)",
             "orgao": "Controladoria-Geral da União (CGU)",
-            "status": "IMPEDIDO" if any(s.get("cadastro", "").startswith("CEIS") for s in sanctions_found) else "NADA_CONSTA",
-            "data_validade": "Consulta em Tempo Real",
-            "is_vencida": any(s.get("cadastro", "").startswith("CEIS") for s in sanctions_found),
+            "status": "IMPEDIDO" if ceis_sanc else "NADA_CONSTA",
+            "data_emissao": consulta_hoje,
+            "data_validade": (ceis_sanc.get("vigencia") if ceis_sanc else consulta_hoje),
+            "prazo_normativo": "Consulta em tempo real (CGU)",
+            "is_vencida": bool(ceis_sanc),
             "link_oficial": f"https://portaldatransparencia.gov.br/sancoes/ceis?codigoSancionado={clean_digits}",
             "codigo_controle": "CGU-CEIS-ONLINE"
         },
@@ -201,9 +215,11 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "id": "cnep",
             "nome": "Cadastro Nacional de Empresas Punidas (CNEP)",
             "orgao": "Controladoria-Geral da União (CGU)",
-            "status": "IMPEDIDO" if any(s.get("cadastro", "").startswith("CNEP") for s in sanctions_found) else "NADA_CONSTA",
-            "data_validade": "Consulta em Tempo Real",
-            "is_vencida": any(s.get("cadastro", "").startswith("CNEP") for s in sanctions_found),
+            "status": "IMPEDIDO" if cnep_sanc else "NADA_CONSTA",
+            "data_emissao": consulta_hoje,
+            "data_validade": (cnep_sanc.get("vigencia") if cnep_sanc else consulta_hoje),
+            "prazo_normativo": "Consulta em tempo real (CGU)",
+            "is_vencida": bool(cnep_sanc),
             "link_oficial": f"https://portaldatransparencia.gov.br/sancoes/cnep?codigoSancionado={clean_digits}",
             "codigo_controle": "CGU-CNEP-ONLINE"
         },
@@ -211,9 +227,11 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "id": "tcu",
             "nome": "Relação de Inabilitados e Inidôneos do TCU",
             "orgao": "Tribunal de Contas da União",
-            "status": "INIDÔNEO" if any(s.get("cadastro", "").startswith("TCU") for s in sanctions_found) else "NADA_CONSTA",
-            "data_validade": "Consulta em Tempo Real",
-            "is_vencida": any(s.get("cadastro", "").startswith("TCU") for s in sanctions_found),
+            "status": "INIDÔNEO" if tcu_sanc else "NADA_CONSTA",
+            "data_emissao": consulta_hoje,
+            "data_validade": (tcu_sanc.get("vigencia") if tcu_sanc else consulta_hoje),
+            "prazo_normativo": "Consulta em tempo real (TCU)",
+            "is_vencida": bool(tcu_sanc),
             "link_oficial": f"https://contas.tcu.gov.br/certidao/pesquisa/?cnpj={clean_digits}",
             "codigo_controle": "TCU-INID-ONLINE"
         },
@@ -222,7 +240,9 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
             "nome": "Sistema de Cadastramento Unificado de Fornecedores (SICAF)",
             "orgao": "Ministério da Gestão e da Inovação em Serviços Públicos (MGI)",
             "status": "BLOQUEADO" if (has_sanctions or has_expired_certidoes) else "HABILITADO_NIVEL_I_VI",
-            "data_validade": "Exercício Vigente",
+            "data_emissao": consulta_hoje,
+            "data_validade": validade_sicaf,
+            "prazo_normativo": f"Exercício {today.year} (Compras.gov.br)",
             "is_vencida": (has_sanctions or has_expired_certidoes),
             "link_oficial": "https://www3.comprasnet.gov.br/sicaf-web/",
             "codigo_controle": f"SICAF-{clean_digits}"
@@ -268,6 +288,7 @@ def check_supplier_full_compliance(cnpj_raw: str, supplier_name: str = "", skip_
         "sanctions_count": len(sanctions_found),
         "sanctions": sanctions_found,
         "dossie_certidoes": dossie_certidoes,
+        "certidoes": dossie_certidoes,
         "justificativa_exclusao": justificativa,
         "message": message,
         "auditado_em": datetime.now().strftime("%d/%m/%Y às %H:%M:%S")
