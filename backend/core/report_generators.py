@@ -1866,6 +1866,7 @@ def _build_consolidated_in65_excel_streaming_bytes(
         "ITEM", "CATMAT/CATSER", "CATEGORIA / CLASSE CNBS", "DESCRIÇÃO DO OBJETO",
         "JANELA", "UNID.", "QTDE", "COTAÇÕES VÁL.", "MÉDIA SANEADA",
         "MEDIANA SANEADA", "CV %", "MÉTODO", "PREÇO UNIT. EST.", "PREÇO TOTAL EST.",
+        "PREÇO REF. 1 (ELEG.)", "PREÇO REF. 2 (ELEG.)", "PREÇO REF. 3 (ELEG.)",
     ])
 
     ws_all.append([f"{uasg_name.upper()} — MAPA GERAL (TODAS AS EMPRESAS E COTAÇÕES DO LOTE)"])
@@ -1918,10 +1919,19 @@ def _build_consolidated_in65_excel_streaming_bytes(
         c_ue.number_format = brl
         c_it = WriteOnlyCell(ws_resumo, value=item_total)
         c_it.number_format = brl
+        rep3 = _select_3_representative_prices(valid_q, metodo, unit_est)
+        rep3_cells = []
+        for rv in rep3:
+            if rv is not None:
+                cr = WriteOnlyCell(ws_resumo, value=rv)
+                cr.number_format = brl
+                rep3_cells.append(cr)
+            else:
+                rep3_cells.append("—")
         ws_resumo.append([
             idx, code, _safe_v(cat_name[:45]), _safe_v(desc[:120]), janela_lbl, unit, qty,
             len(valid_q), float(sm.get("mean") or unit_est), float(sm.get("median") or unit_est),
-            cv_val, metodo, c_ue, c_it,
+            cv_val, metodo, c_ue, c_it, *rep3_cells,
         ])
 
         for is_val, q in ([(True, x) for x in valid_q] + [(False, x) for x in purged_q]):
@@ -1967,7 +1977,7 @@ def _build_consolidated_in65_excel_streaming_bytes(
 
     c_gt = WriteOnlyCell(ws_resumo, value=total_geral_lote)
     c_gt.number_format = brl
-    ws_resumo.append(["", "", "", f"VALOR TOTAL ESTIMADO DO LOTE ({len(items_results)} ITENS):", "", "", "", "", "", "", "", "", "", c_gt])
+    ws_resumo.append(["", "", "", f"VALOR TOTAL ESTIMADO DO LOTE ({len(items_results)} ITENS):", "", "", "", "", "", "", "", "", "", c_gt, "", "", ""])
 
     for cname, cinfo in sorted(cat_agg.items()):
         ct = WriteOnlyCell(ws_cat, value=cinfo["total"])
@@ -1977,6 +1987,61 @@ def _build_consolidated_in65_excel_streaming_bytes(
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def _select_3_representative_prices(
+    valid_quotes: list,
+    metodo: str,
+    ref_unit_price: float,
+) -> list:
+    """
+    Seleciona, em caráter meramente expositivo (orientação técnica AGU / Art. 6º IN 65/2021),
+    3 preços dentre os elegíveis (valid_quotes) que melhor evidenciam a métrica adotada,
+    sem alterar o cálculo estatístico oficial (sempre realizado sobre 100% dos preços elegíveis):
+      - MENOR PREÇO: os 3 menores preços elegíveis.
+      - MEDIANA: o trio central ao redor da mediana (anterior, mediano, posterior).
+      - MÉDIA / outros: os 3 preços elegíveis mais próximos da média saneada (ordenados crescentemente).
+    Retorna sempre uma lista de tamanho 3 (float ou None quando houver menos de 3 cotações válidas).
+    """
+    vals = []
+    for q in (valid_quotes or []):
+        if isinstance(q, dict):
+            try:
+                p = float(q.get("unit_price") or 0.0)
+                if p > 0:
+                    vals.append(p)
+            except (TypeError, ValueError):
+                pass
+    vals.sort()
+    n = len(vals)
+    if n == 0:
+        return [None, None, None]
+    if n <= 3:
+        return vals + [None] * (3 - n)
+
+    m_up = str(metodo or "").upper()
+    if "MENOR" in m_up or "MIN" in m_up:
+        chosen = vals[:3]
+    elif "MEDIANA" in m_up:
+        mid = n // 2
+        if n % 2 == 1:
+            chosen = [vals[mid - 1], vals[mid], vals[mid + 1]]
+        else:
+            # Par: os 2 centrais (mid-1, mid) + o vizinho mais próximo da mediana
+            left_idx = max(0, mid - 2)
+            right_idx = min(n - 1, mid + 1)
+            med_val = (vals[mid - 1] + vals[mid]) / 2.0
+            if abs(vals[left_idx] - med_val) <= abs(vals[right_idx] - med_val):
+                chosen = [vals[left_idx], vals[mid - 1], vals[mid]]
+            else:
+                chosen = [vals[mid - 1], vals[mid], vals[right_idx]]
+    else:
+        # MÉDIA (ou métrica customizada): 3 elegíveis com menor distância absoluta ao preço de referência
+        target = float(ref_unit_price or 0.0)
+        if target <= 0:
+            target = sum(vals) / n
+        chosen = sorted(sorted(vals, key=lambda v: abs(v - target))[:3])
+    return chosen
 
 
 def build_consolidated_in65_excel_bytes(
@@ -2059,24 +2124,26 @@ def build_consolidated_in65_excel_bytes(
     ws_resumo.title = "Resumo Geral do Lote"
     ws_resumo.views.sheetView[0].showGridLines = True
 
-    _style_title(ws_resumo, 1, uasg_name.upper(), "N", bold=True, size=12)
-    _style_title(ws_resumo, 2, "MAPA COMPARATIVO GERAL CONSOLIDADO DE PREÇOS (IN SEGES/ME Nº 65/2021)", "N", bold=True, size=11)
+    _style_title(ws_resumo, 1, uasg_name.upper(), "Q", bold=True, size=12)
+    _style_title(ws_resumo, 2, "MAPA COMPARATIVO GERAL CONSOLIDADO DE PREÇOS (IN SEGES/ME Nº 65/2021)", "Q", bold=True, size=11)
     _style_title(
         ws_resumo,
         3,
-        "Consulte a aba 'Mapa Geral - Todas Cotações' para visualizar 100% das empresas e cotações de todos os itens (válidas e expurgadas).",
-        "N",
+        "Cálculo estatístico oficial apurado sobre 100% das cotações válidas. Colunas O–Q (caráter meramente expositivo — Art. 6º IN 65/2021): 3 preços elegíveis representativos da métrica escolhida. Consulte 'Mapa Geral - Todas Cotações' para todas as empresas.",
+        "Q",
         bold=False,
         align="left",
-        height=20,
-        size=9.5,
+        height=24,
+        size=9,
     )
 
     headers_r = [
         "ITEM", "CATMAT/CATSER", "CATEGORIA / CLASSE CNBS", "DESCRIÇÃO DO OBJETO",
         "JANELA", "UNID.", "QTDE", "COTAÇÕES VÁL.", "MÉDIA SANEADA",
         "MEDIANA SANEADA", "CV %", "MÉTODO", "PREÇO UNIT. EST.", "PREÇO TOTAL EST.",
+        "PREÇO REF. 1 (ELEG.)", "PREÇO REF. 2 (ELEG.)", "PREÇO REF. 3 (ELEG.)",
     ]
+    azul_expositivo = PatternFill("solid", fgColor="EBF3FA")
     for col_idx, h in enumerate(headers_r, 1):
         c = ws_resumo.cell(4, col_idx, h)
         c.font, c.fill, c.alignment, c.border = hdr_font, hdr_fill, ctr, B
@@ -2168,22 +2235,30 @@ def build_consolidated_in65_excel_bytes(
 
         # Preenche Aba 1: Resumo Geral
         r_num = 4 + idx
+        rep3 = _select_3_representative_prices(valid_q, metodo, unit_est)
         row_vals = [
             idx, code, cat_name[:45], desc[:120], janela_lbl, unit, qty,
             len(valid_q), float(sm.get("mean") or unit_est), float(sm.get("median") or unit_est),
             cv_val, metodo, unit_est, item_total,
+            rep3[0] if rep3[0] is not None else "—",
+            rep3[1] if rep3[1] is not None else "—",
+            rep3[2] if rep3[2] is not None else "—",
         ]
         for col_idx, val in enumerate(row_vals, 1):
             c = ws_resumo.cell(r_num, col_idx, _safe_cell_val(val))
             c.border = B
-            c.alignment = esq if col_idx in (3, 4) else (dir_al if col_idx in (9, 10, 13, 14) else ctr)
-            if col_idx in (9, 10, 13, 14):
+            is_num_rep = col_idx in (15, 16, 17) and isinstance(val, (int, float))
+            c.alignment = esq if col_idx in (3, 4) else (dir_al if (col_idx in (9, 10, 13, 14) or is_num_rep) else ctr)
+            if col_idx in (9, 10, 13, 14) or is_num_rep:
                 c.number_format = brl
             elif col_idx == 11:
                 c.number_format = pct_fmt
             if col_idx in (13, 14):
                 c.fill = verde
                 c.font = Font(bold=True, size=9.5)
+            elif col_idx in (15, 16, 17):
+                c.fill = azul_expositivo
+                c.font = Font(size=9, color="1E3A5F")
             elif col_idx == 5 and is_24m:
                 c.fill = amarelo
                 c.font = Font(bold=True, size=9)
@@ -2332,7 +2407,12 @@ def build_consolidated_in65_excel_bytes(
     c_tot_val.alignment = dir_al
     c_tot_val.fill = verde
     c_tot_val.number_format = brl
-    for col in range(1, 15):
+    ws_resumo.merge_cells(f"O{tot_row}:Q{tot_row}")
+    c_tot_note = ws_resumo.cell(tot_row, 15, "Expositivo (Art. 6º IN 65)")
+    c_tot_note.font = Font(italic=True, size=8.5, color="1E3A5F")
+    c_tot_note.alignment = ctr
+    c_tot_note.fill = azul_expositivo
+    for col in range(1, 18):
         ws_resumo.cell(tot_row, col).border = B
     ws_resumo.row_dimensions[tot_row].height = 26
 
@@ -2361,10 +2441,10 @@ def build_consolidated_in65_excel_bytes(
         ws_cat.cell(cat_row, ci).border = B
 
     # Larguras, Freeze Panes e AutoFilter
-    for ci, w in enumerate([8, 15, 28, 44, 15, 9, 9, 12, 15, 15, 9, 12, 17, 18], 1):
+    for ci, w in enumerate([8, 15, 28, 44, 15, 9, 9, 12, 15, 15, 9, 12, 17, 18, 16, 16, 16], 1):
         ws_resumo.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
     ws_resumo.freeze_panes = "A5"
-    ws_resumo.auto_filter.ref = f"A4:N{max(4, tot_row - 1)}"
+    ws_resumo.auto_filter.ref = f"A4:Q{max(4, tot_row - 1)}"
 
     for ci, w in enumerate([7, 14, 24, 34, 14, 12, 22, 24, 36, 19, 16, 10, 34, 11, 6, 22, 26, 12, 16, 17, 46, 46], 1):
         ws_all.column_dimensions[openpyxl.utils.get_column_letter(ci)].width = w
