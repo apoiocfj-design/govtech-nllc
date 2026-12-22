@@ -580,19 +580,15 @@
         </button>
         <button id="tabBtnRAG" onclick="openTab('RAG')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 whitespace-nowrap">
           <i data-lucide="scale" class="w-3.5 h-3.5"></i>
-          <span>2. Minutas &amp; Auditoria</span>
-        </button>
-        <button id="tabBtnLinks" onclick="openTab('LINKS')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 whitespace-nowrap">
-          <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
-          <span>3. Consulta &amp; Certidões</span>
+          <span>2. Minutas, Despesa &amp; Contratos</span>
         </button>
         <button id="tabBtnIRP" onclick="openTab('IRP')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 whitespace-nowrap">
           <i data-lucide="radar" class="w-3.5 h-3.5"></i>
-          <span>4. Radar IRP &amp; SRP</span>
+          <span>3. Radar IRP &amp; SRP</span>
         </button>
         <button id="tabBtnUsers" onclick="openTab('USERS')" class="hidden px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-1.5 whitespace-nowrap">
           <i data-lucide="users" class="w-3.5 h-3.5"></i>
-          <span>5. Usuários &amp; Acessos</span>
+          <span>4. Usuários &amp; Acessos</span>
         </button>
       </div>
     </nav>
@@ -1438,10 +1434,29 @@
   </main>
 
   <!-- ===================================================================== -->
-  <!-- ABA 2: REVISOR E EDITOR DE DOCUMENTOS COM DESTAQUE AMARELO            -->
+  <!-- ABA 2: PROCESSO DA DESPESA (2A) + CONTRATOS PADRÃO AGU (2B)           -->
   <!-- ===================================================================== -->
   <main id="viewRAG" class="w-full max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 flex-1 hidden no-print">
-    <!-- CABEÇALHO DA ABA 2 -->
+    <!-- SELETOR DE SUBMÓDULOS DA ABA 2 (2A: DESPESA/PARECER | 2B: CONTRATOS AGU) -->
+    <div class="bg-[#0e1a2b] p-2 rounded-2xl shadow-sm border border-[#1e2d3d] flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="subtabBtn2A" onclick="switchRagSubmodule('2A')" class="px-4 py-2 rounded-xl text-xs font-black bg-[#c5a365] text-[#0e1a2b] shadow-sm transition flex items-center gap-2">
+          <i data-lucide="file-check-2" class="w-4 h-4"></i>
+          <span>2A. Processo da Despesa, Dispensas &amp; Parecer Jurídico</span>
+        </button>
+        <button id="subtabBtn2B" onclick="switchRagSubmodule('2B')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-2">
+          <i data-lucide="scroll-text" class="w-4 h-4"></i>
+          <span>2B. Criador &amp; Corretor de Contratos (Padrão AGU)</span>
+        </button>
+      </div>
+      <span class="text-[11px] font-semibold text-amber-200/90 px-3 hidden xl:inline">
+        Lei nº 14.133/2021 • IPPC AGU/MGI • Ger@AGU • ON AGU nº 69/2021 &amp; 84/2024 • Decreto nº 12.343/2024
+      </span>
+    </div>
+
+    <!-- ======================= SUBMÓDULO 2A ======================= -->
+    <div id="subviewExpense2A" class="space-y-5">
+    <!-- CABEÇALHO DA ABA 2A -->
     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h2 id="ragViewDocTitle" class="text-lg font-extrabold text-[#1b365d]">Nota Técnica Revisionada e Parecer Jurídico — Correção Cirúrgica de Minutas (Lei nº 14.133/2021)</h2>
@@ -1556,6 +1571,9 @@
       </div>
     </div>
 
+    <!-- PAINEL DETERMINÍSTICO 2A: CHECKLIST 11 PEÇAS IPPC AGU/MGI + ART. 72 + DECRETO 12.343/2024 -->
+    <div id="expenseProcessChecklistPanel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 md:p-6 space-y-4"></div>
+
     <!-- PAINEL PRINCIPAL: CHECKLIST DETALHADO DE CONFORMIDADE NORMATIVA E SANEAMENTO PROCESSUAL -->
     <div id="ragDeepAuditPanel" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 md:p-7 space-y-5">
       <div id="ragDeepFindingsList" class="space-y-5"></div>
@@ -1572,78 +1590,237 @@
 
       <aside class="lg:col-span-5 space-y-4 max-h-[77vh] overflow-y-auto pr-1" id="findingsContainer"></aside>
     </div>
+    </div><!-- /subviewExpense2A -->
+
+    <!-- ======================= SUBMÓDULO 2B: CONTRATOS PADRÃO AGU ======================= -->
+    <div id="subviewContracts2B" class="hidden space-y-5">
+      <!-- Cabeçalho + Seletor das 3 Ferramentas de Contratos -->
+      <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-[10px] font-black uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+              Padrão CGU/AGU (Ger@AGU) • Lei nº 14.133/2021
+            </span>
+            <h2 class="text-lg font-extrabold text-[#1b365d] mt-1">
+              Criador &amp; Corretor Inteligente de Contratos Administrativos
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Analise qualquer dossiê de despesa (.PDF, .DOCX ou .ZIP) com filtro hermenêutico do Art. 95 / ON AGU nº 84/2024, audite minutas existentes nas 19 cláusulas do Art. 92 ou gere contratos oficiais AGU em Word e PDF.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button id="c2bTabDossier" onclick="switchContracts2BPanel('DOSSIER')" class="px-3.5 py-2 rounded-lg text-xs font-black bg-[#1b365d] text-white shadow-xs transition">
+              📂 1. Dossiê → Contrato (Art. 95)
+            </button>
+            <button id="c2bTabAudit" onclick="switchContracts2BPanel('AUDIT')" class="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white transition">
+              🔍 2. Corretor (Art. 92)
+            </button>
+            <button id="c2bTabCreate" onclick="switchContracts2BPanel('CREATE')" class="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white transition">
+              ✍️ 3. Criador AGU (10 Modelos)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAINEL 2B.1: INGESTOR UNIVERSAL DE DOSSIÊ DE DESPESA (PDF/DOCX/ZIP) -->
+      <div id="c2bPanelDossier" class="space-y-4">
+        <div class="bg-white p-8 rounded-2xl border-2 border-dashed border-[#334960]/35 hover:border-[#c5a365] text-center space-y-4 transition shadow-sm">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-2xl">
+            📂
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-800">Importe um Arquivo ou Pacote de Execução de Despesa (.PDF, .DOCX ou .ZIP)</h3>
+            <p class="text-xs text-slate-500 max-w-2xl mx-auto mt-1">
+              O motor extrai NUP, objeto, CNPJ, razão social, valor global e modalidade, aplica a árvore decisória do <strong>Art. 95 da Lei nº 14.133/2021 + ON AGU nº 84/2024</strong> (identificando se o contrato é <em>Obrigatório</em>, <em>Substituível por Nota de Empenho</em> ou <em>Incompatível</em>) e preenche automaticamente o Criador AGU sem inventar nenhum dado.
+            </p>
+          </div>
+          <div class="flex justify-center">
+            <label class="cursor-pointer bg-[#1b365d] hover:bg-[#27394d] text-white font-black px-6 py-3 rounded-xl text-xs shadow-md transition flex items-center gap-2">
+              <span>📤</span> Selecionar Dossiê de Despesa (.PDF / .DOCX / .ZIP)
+              <input id="c2bDossierFileInput" type="file" accept=".pdf,.docx,.zip" onchange="handleContractsDossierUpload()" class="hidden" />
+            </label>
+          </div>
+          <div id="c2bDossierLoading" class="hidden text-xs font-bold text-[#1b365d] animate-pulse">
+            ⏳ Analisando autos, enquadramento Art. 95 e extraindo campos estruturados...
+          </div>
+        </div>
+        <div id="c2bDossierResult" class="hidden space-y-4"></div>
+      </div>
+
+      <!-- PAINEL 2B.2: CORRETOR CIRÚRGICO DE CONTRATOS & ADITIVOS (19 CLÁUSULAS ART. 92) -->
+      <div id="c2bPanelAudit" class="hidden space-y-4">
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-extrabold text-[#1b365d]">Auditoria Jurídica de Minuta de Contrato ou Termo Aditivo</h3>
+              <p class="text-xs text-slate-500">Verifica todos os 19 incisos do Art. 92, data-base do orçamento (Art. 92 § 3º), limites de 25%/50% (Art. 125 + Acórdão TCU 749/2010-P), PNCP (Art. 94), LGPD, DEMO e Reforma Tributária 2026.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-[11px] font-bold text-slate-600">Tipo:</label>
+              <select id="c2bAuditKind" class="text-xs font-bold border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50">
+                <option value="AUTO">Detecção Automática</option>
+                <option value="CONTRATO">Contrato Administrativo</option>
+                <option value="ADITIVO">Termo Aditivo</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+            <div class="md:col-span-5 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-5 text-center space-y-2.5">
+              <div class="text-2xl">📄</div>
+              <p class="text-xs font-bold text-slate-700">Enviar Arquivo (.DOCX, .PDF ou .ZIP)</p>
+              <label class="inline-flex cursor-pointer bg-[#1b365d] hover:bg-[#27394d] text-white font-black px-4 py-2 rounded-lg text-xs transition">
+                Selecionar Minuta
+                <input id="c2bAuditFileInput" type="file" accept=".pdf,.docx,.zip" onchange="handleContractsAuditUpload()" class="hidden" />
+              </label>
+            </div>
+            <div class="md:col-span-7 space-y-2">
+              <label class="block text-[11px] font-bold text-slate-600">Ou cole o texto completo da minuta de contrato/aditivo:</label>
+              <textarea id="c2bAuditTextInput" rows="5" placeholder="Cole aqui as cláusulas do contrato ou termo aditivo para auditoria instantânea..." class="w-full text-xs border border-slate-300 rounded-xl p-3 bg-slate-50 focus:bg-white"></textarea>
+              <div class="flex justify-end">
+                <button onclick="runContractsAuditFromText()" class="bg-[#c5a365] hover:bg-[#b59254] text-[#0e1a2b] font-black px-4 py-2 rounded-xl text-xs shadow-xs transition">
+                  🔍 Auditar Texto Colado
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="c2bAuditLoading" class="hidden text-xs font-bold text-[#1b365d] animate-pulse">
+            ⏳ Executando auditoria cirúrgica das 19 cláusulas do Art. 92, Art. 125 e jurisprudência TCU/AGU...
+          </div>
+        </div>
+        <div id="c2bAuditResult" class="hidden space-y-4"></div>
+      </div>
+
+      <!-- PAINEL 2B.3: CRIADOR GUIADO DE CONTRATOS (10 MODELOS OFICIAIS AGU) -->
+      <div id="c2bPanelCreate" class="hidden space-y-4">
+        <div class="bg-gradient-to-r from-[#0e1a2b] via-[#1b365d] to-[#0e1a2b] text-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-[10px] font-black uppercase tracking-wider text-amber-300">Ponte Direta com a Pesquisa de Preços</div>
+            <p class="text-xs text-slate-200 mt-0.5">Importe automaticamente os itens, quantidades, códigos CATMAT/CATSER e valor global apurados na Aba 1.</p>
+          </div>
+          <button onclick="importTab1ItemsIntoContractForm()" class="bg-[#c5a365] hover:bg-[#d6b676] text-[#0e1a2b] font-black px-4 py-2 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
+            <span>📥</span> Importar Itens e Valores da Aba 1
+          </button>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-black uppercase text-slate-600 mb-1">Modelo Oficial CGU/AGU (Ger@AGU)</label>
+              <select id="c2bFormModelKey" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2.5 bg-slate-50 focus:bg-white">
+                <option value="AQUISICAO_GERAL">1. Contrato de Aquisição / Fornecimento Geral (Lei 14.133/2021)</option>
+                <option value="AQUISICAO_CONTINUA">2. Contrato de Fornecimento Contínuo (Art. 106 — até 5/10 anos)</option>
+                <option value="SERVICO_ESCOPO">3. Contrato de Serviços por Escopo (Art. 111)</option>
+                <option value="SERVICO_CONTINUO_SEM_DEMO">4. Serviços Contínuos SEM Dedicação Exclusiva (Art. 106)</option>
+                <option value="SERVICO_CONTINUO_DEMO">5. Serviços Contínuos COM Dedicação Exclusiva — DEMO (PCFP / Conta Vinculada)</option>
+                <option value="OBRA_ENGENHARIA">6. Contrato de Obra ou Serviço de Engenharia (IPPC Engenharia)</option>
+                <option value="SUBSTITUTIVO_ART95_NE">7. Termo Substitutivo / Anexo à Nota de Empenho (Art. 95 + ON AGU 84/2024)</option>
+                <option value="TERMO_ADITIVO">8. Termo Aditivo (Prorrogação / Acréscimo / Supressão — Art. 124/125)</option>
+                <option value="APOSTILAMENTO_ART136">9. Termo de Apostilamento (Reajuste / Repactuação / Dotação — Art. 136)</option>
+                <option value="PORTARIA_FISCAL_ART117">10. Portaria de Designação de Gestor e Fiscal de Contrato (Art. 117)</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <label class="flex items-center gap-2 text-xs font-bold text-[#1b365d] bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 w-full cursor-pointer">
+                <input id="c2bFormIncludeNotes" type="checkbox" checked class="rounded text-[#1b365d]" />
+                <span>Incluir Notas Explicativas AGU</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Órgão / OM Contratante</label>
+              <input id="c2bFormOrgName" type="text" placeholder="MARINHA DO BRASIL — CAPITANIA FLUVIAL DE JUAZEIRO" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">UASG</label>
+              <input id="c2bFormUasg" type="text" placeholder="782340" class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">NUP / Processo Administrativo</label>
+              <input id="c2bFormNup" type="text" placeholder="63105.000123/2026-45" class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Nº do Contrato / Instrumento</label>
+              <input id="c2bFormContractNumber" type="text" placeholder="01/2026" class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Modalidade / Vinculação</label>
+              <input id="c2bFormModality" type="text" placeholder="Dispensa Eletrônica nº .../2026 (Art. 75, II)" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Valor Global (R$)</label>
+              <input id="c2bFormValorGlobal" type="number" step="0.01" placeholder="0.00" class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Objeto Detalhado da Contratação</label>
+            <textarea id="c2bFormObjeto" rows="2" placeholder="Descreva o objeto da contratação conforme o Termo de Referência..." class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1 border-t border-slate-100">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Contratada — Razão Social</label>
+              <input id="c2bFormSupplierName" type="text" placeholder="[PREENCHER: RAZÃO SOCIAL]" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Contratada — CNPJ</label>
+              <input id="c2bFormSupplierCnpj" type="text" placeholder="00.000.000/0001-00" class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Representante Legal</label>
+              <input id="c2bFormSupplierRep" type="text" placeholder="Nome e Cargo/CPF" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Data-Base do Orçamento (Art. 92 § 3º)</label>
+              <input id="c2bFormDataBase" type="text" placeholder="Ex: 15/03/2026" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Índice de Reajuste</label>
+              <select id="c2bFormIndice" class="w-full text-xs font-bold border border-slate-300 rounded-xl px-3 py-2 bg-slate-50">
+                <option value="IPCA/IBGE">IPCA / IBGE (Geral)</option>
+                <option value="INPC/IBGE">INPC / IBGE</option>
+                <option value="INCC/FGV">INCC / FGV (Obras e Engenharia)</option>
+                <option value="IGP-M/FGV">IGP-M / FGV</option>
+                <option value="CCT/REPACTUACAO">Repactuação via CCT (DEMO)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Vigência (meses)</label>
+              <input id="c2bFormVigencia" type="number" min="1" max="120" value="12" class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Dotação (PTRES / ND / PI / NE)</label>
+              <input id="c2bFormDotacao" type="text" placeholder="PTRES ... / ND 339030 / PI ... / NE 2026NE..." class="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Gestor do Contrato</label>
+              <input id="c2bFormGestor" type="text" placeholder="Posto/Nome do Gestor" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Fiscal Técnico / Administrativo</label>
+              <input id="c2bFormFiscal" type="text" placeholder="Posto/Nome do Fiscal" class="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white" />
+            </div>
+          </div>
+
+          <div id="c2bFormItemsPreview" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-2"></div>
+
+          <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <button onclick="downloadGeneratedAguContract('docx')" class="bg-[#1b365d] hover:bg-[#152840] text-white font-black px-5 py-2.5 rounded-xl text-xs shadow-md transition flex items-center gap-2">
+              <span>📄</span> Gerar Minuta Padrão AGU (.DOCX)
+            </button>
+            <button onclick="downloadGeneratedAguContract('pdf')" class="bg-[#c5a365] hover:bg-[#b59254] text-[#0e1a2b] font-black px-5 py-2.5 rounded-xl text-xs shadow-md transition flex items-center gap-2">
+              <span>📕</span> Gerar Minuta Padrão AGU (.PDF)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div><!-- /subviewContracts2B -->
   </main>
 
   <!-- ===================================================================== -->
-  <!-- ABA 3: CENTRAL DE CONSULTA DETALHADA E CERTIDÕES (DISTRIBUIÇÃO VISUAL)-->
-  <!-- ===================================================================== -->
-  <main id="viewLinks" class="w-full max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 flex-1 hidden no-print">
-    <!-- 1. PAINEL RÁPIDO DO FORNECEDOR: CHECKLIST FISCAL E TRABALHISTA (ART. 68 DA LEI 14.133/2021) -->
-    <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 rounded-2xl shadow-md border border-slate-800 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span class="text-[11px] font-black uppercase tracking-wider text-amber-400">Verificação Prévia de Habilitação do Fornecedor (Art. 68 da Lei 14.133/2021)</span>
-          <h2 class="text-base font-extrabold text-white mt-0.5">Emissão Rápida de Certidões por CNPJ da Empresa</h2>
-          <p class="text-xs text-slate-300">
-            Digite ou cole o CNPJ do fornecedor vencedor ou cotado para abrir diretamente a emissão de todas as certidões de regularidade fiscal, social e trabalhista.
-          </p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-        <div class="md:col-span-5">
-          <input
-            id="supplierCnpjInput"
-            type="text"
-            placeholder="CNPJ do Fornecedor (ex: 14.580.995/0001-11 ou números)"
-            oninput="formatAndPropagateCnpj()"
-            class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-xs font-mono font-bold placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
-          />
-        </div>
-        <div class="md:col-span-7 flex flex-wrap items-center gap-2">
-          <a id="btnCnpjRfb" href="https://servicos.receita.fazenda.gov.br/Servicos/certidao/CNDConjuntaInter/InformaNICertidao.asp?tipo=2" target="_blank" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs transition">
-            🏛️ RFB / PGFN ↗
-          </a>
-          <a id="btnCnpjTst" href="https://www.tst.jus.br/certidao" target="_blank" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs transition">
-            ⚖️ CNDT (Trabalhista) ↗
-          </a>
-          <a id="btnCnpjFgts" href="https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" target="_blank" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs transition">
-            🏦 CRF (FGTS) ↗
-          </a>
-          <a id="btnCnpjSicaf" href="https://www3.comprasnet.gov.br/sicaf-web/public/pages/consultas/consultarCRC.jsf" target="_blank" class="bg-purple-400 hover:bg-purple-300 text-slate-950 font-extrabold px-3 py-2 rounded-xl text-xs transition">
-            📜 SICAF CRC ↗
-          </a>
-          <a href="https://www3.comprasnet.gov.br/sicaf-web/public/pages/consultas/consultarRestricaoContratarAdministracaoPublica.jsf" target="_blank" class="bg-rose-500 hover:bg-rose-400 text-white font-extrabold px-3 py-2 rounded-xl text-xs transition">
-            🚫 Restrição SICAF/TCU ↗
-          </a>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. CATÁLOGO COMPLETO DE CONSULTAS E LINKS (DISTRIBUIÇÃO VISUAL COM BUSCA) -->
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div>
-          <span class="text-[11px] font-black uppercase text-indigo-600">Fonte Oficial: Compras.gov.br / Consulta Detalhada</span>
-          <h3 class="text-base font-extrabold text-slate-900 mt-0.5">Sistemas Estruturantes, Catálogos e Consultas Governamentais</h3>
-        </div>
-        <div class="w-full md:w-72">
-          <input
-            id="searchLinksFilter"
-            type="text"
-            placeholder="Filtrar links por palavra (ex: ata, sicaf, ncm, edital)..."
-            oninput="filterLinksCards()"
-            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-medium"
-          />
-        </div>
-      </div>
-
-      <div id="consultaDetalhadaContainer" class="space-y-6"></div>
-    </div>
-  </main>
-
-  <!-- ===================================================================== -->
-  <!-- ABA 4: RADAR DE IRP (INTENÇÕES DE REGISTRO DE PREÇOS NO PNCP)        -->
+  <!-- ABA 3: RADAR DE IRP (INTENÇÕES DE REGISTRO DE PREÇOS NO PNCP)        -->
   <!-- ===================================================================== -->
   <main id="viewIRP" class="w-full max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 flex-1 no-print hidden">
     <!-- Banner de Cabeçalho Executivo -->
@@ -2988,19 +3165,38 @@
 
       window.fetch = async function(input, init) {
         let url = typeof input === "string" ? input : (input && input.url ? input.url : "");
-        if (typeof url === "string" && url.startsWith("/api/")) {
+        const isInternalApi = typeof url === "string" && url.startsWith("/api/");
+        if (isInternalApi) {
           const resolved = apiUrl(url);
           if (typeof input === "string") {
             input = resolved;
           } else if (input && typeof Request !== "undefined" && input instanceof Request) {
             input = new Request(resolved, input);
           }
+          // Anexa token JWT Firebase automaticamente quando autenticado (blindagem de API)
+          try {
+            if (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser) {
+              const idTok = await firebase.auth().currentUser.getIdToken();
+              if (idTok) {
+                init = Object.assign({}, init || {});
+                const hdrs = new Headers(init.headers || {});
+                if (!hdrs.has("Authorization")) hdrs.set("Authorization", `Bearer ${idTok}`);
+                init.headers = hdrs;
+              }
+            }
+          } catch (_) {}
         }
 
         const isGov = isGovEndpoint(url);
+        const method = ((init && init.method) || "GET").toUpperCase();
 
         try {
-          const response = await origFetch.call(this, input, init);
+          let response = await origFetch.call(this, input, init);
+          // Retry transparente em GET idempotente durante cold-start (502/503/504)
+          if (isInternalApi && method === "GET" && [502, 503, 504].includes(response.status)) {
+            await new Promise(r => setTimeout(r, 1800));
+            response = await origFetch.call(this, input, init);
+          }
           if (isGov) {
             if (response.status === 502 || response.status === 503 || response.status === 504) {
               recordGovFailure(url, response.status, `HTTP ${response.status}`);
@@ -3077,9 +3273,9 @@
     // NAVEGAÇÃO ENTRE ABAS DO APLICATIVO
     // =========================================================================
     function openTab(tab) {
+      if (tab === "LINKS") tab = "PRICES";
       document.getElementById("viewPrices")?.classList.toggle("hidden", tab !== "PRICES");
       document.getElementById("viewRAG")?.classList.toggle("hidden", tab !== "RAG");
-      document.getElementById("viewLinks")?.classList.toggle("hidden", tab !== "LINKS");
       document.getElementById("viewIRP")?.classList.toggle("hidden", tab !== "IRP");
       document.getElementById("viewUsers")?.classList.toggle("hidden", tab !== "USERS");
 
@@ -5060,6 +5256,8 @@
       if (pc) pc.classList.add("hidden");
       const dp = document.getElementById("ragDeepAuditPanel");
       if (dp) dp.classList.add("hidden");
+      const ep = document.getElementById("expenseProcessChecklistPanel");
+      if (ep) { ep.classList.add("hidden"); ep.innerHTML = ""; }
       const ed = document.getElementById("ragEditorSection");
       if (ed) ed.classList.add("hidden");
       const acts = document.getElementById("ragTopActions");
@@ -5592,6 +5790,9 @@
       }
 
       renderDeepAuditPanel(window.lastDeepAuditData);
+      if (typeof window.renderExpenseProcessChecklist === "function") {
+        window.renderExpenseProcessChecklist(data.expense_process_evaluation || null);
+      }
       showRAGEditorView();
       const totalAchados = (window.lastDeepAuditData.achados || []).length;
       showAppNotification(
@@ -12211,6 +12412,459 @@
         window.refreshLucideIcons();
         initGovtechAuthObserver();
       }
+    })();
+
+    // =========================================================================
+    // SUBMÓDULO 2A (CHECKLIST IPPC / ART. 72) & SUBMÓDULO 2B (CONTRATOS AGU)
+    // =========================================================================
+    (function () {
+      window._c2bLastDossier = null;
+      window._c2bLastAudit = null;
+      window._c2bFormItems = [];
+
+      function _esc(v) {
+        return typeof escapeHtml === "function" ? escapeHtml(v) : String(v || "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+      }
+
+      function _fileToBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+          reader.onerror = () => reject(new Error("Falha ao ler arquivo."));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function _triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      window.switchRagSubmodule = function (which) {
+        const is2A = which !== "2B";
+        document.getElementById("subviewExpense2A")?.classList.toggle("hidden", !is2A);
+        document.getElementById("subviewContracts2B")?.classList.toggle("hidden", is2A);
+        const activeCls = "px-4 py-2 rounded-xl text-xs font-black bg-[#c5a365] text-[#0e1a2b] shadow-sm transition flex items-center gap-2";
+        const idleCls = "px-4 py-2 rounded-xl text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition flex items-center gap-2";
+        const b2a = document.getElementById("subtabBtn2A");
+        const b2b = document.getElementById("subtabBtn2B");
+        if (b2a) b2a.className = is2A ? activeCls : idleCls;
+        if (b2b) b2b.className = !is2A ? activeCls : idleCls;
+        if (typeof window.refreshLucideIcons === "function") window.refreshLucideIcons();
+      };
+
+      window.switchContracts2BPanel = function (panel) {
+        const p = String(panel || "DOSSIER").toUpperCase();
+        document.getElementById("c2bPanelDossier")?.classList.toggle("hidden", p !== "DOSSIER");
+        document.getElementById("c2bPanelAudit")?.classList.toggle("hidden", p !== "AUDIT");
+        document.getElementById("c2bPanelCreate")?.classList.toggle("hidden", p !== "CREATE");
+        const active = "px-3.5 py-2 rounded-lg text-xs font-black bg-[#1b365d] text-white shadow-xs transition";
+        const idle = "px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white transition";
+        const t1 = document.getElementById("c2bTabDossier");
+        const t2 = document.getElementById("c2bTabAudit");
+        const t3 = document.getElementById("c2bTabCreate");
+        if (t1) t1.className = p === "DOSSIER" ? active : idle;
+        if (t2) t2.className = p === "AUDIT" ? active : idle;
+        if (t3) t3.className = p === "CREATE" ? active : idle;
+      };
+
+      // ---------- SUBMÓDULO 2A: RENDER CHECKLIST IPPC / ART. 72 ----------
+      window.renderExpenseProcessChecklist = function (ev) {
+        const panel = document.getElementById("expenseProcessChecklistPanel");
+        if (!panel) return;
+        const checklist = ev && Array.isArray(ev.checklist_ippc_art72) ? ev.checklist_ippc_art72 : null;
+        if (!ev || ev.error || !checklist) {
+          panel.classList.add("hidden");
+          return;
+        }
+        panel.classList.remove("hidden");
+        const score = Number(ev.score_instrucao || 0);
+        const scoreCls = score >= 80 ? "bg-emerald-100 text-emerald-800 border-emerald-300" : (score >= 55 ? "bg-amber-100 text-amber-800 border-amber-300" : "bg-rose-100 text-rose-800 border-rose-300");
+        const piecesHtml = checklist.map(p => {
+          const ok = !!p.ok;
+          const badge = ok
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">PRESENTE</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">${_esc(p.status || "AUSENTE")}</span>`;
+          return `
+            <div class="p-2.5 rounded-xl border ${ok ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/40'} flex items-start justify-between gap-2">
+              <div>
+                <div class="text-xs font-extrabold text-slate-800">${_esc(p.peca)}</div>
+                <div class="text-[10px] text-slate-500">${_esc(p.base_legal)}</div>
+              </div>
+              ${badge}
+            </div>`;
+        }).join("");
+
+        const alerts = Array.isArray(ev.alertas_transversais) ? ev.alertas_transversais : [];
+        const limiteAlertHtml = ev.alerta_limite ? `<div class="p-2.5 rounded-xl border text-xs bg-rose-50 border-rose-300 text-rose-900 font-bold">🚨 ${_esc(ev.alerta_limite)}</div>` : "";
+        const alertsHtml = (limiteAlertHtml || alerts.length > 0) ? `
+          <div class="space-y-1.5 pt-2">
+            <div class="text-[11px] font-black uppercase text-[#1b365d]">Alertas Normativos (Art. 72, Decreto 12.343/2024, ON AGU 69/2021, Novo DC, Reforma Tributária 2026)</div>
+            ${limiteAlertHtml}
+            ${alerts.map(a => {
+              const sev = String(a.nivel || "ATENÇÃO").toUpperCase();
+              const cls = sev.includes("CRIT") || sev.includes("CRÍT") ? "bg-rose-50 border-rose-200 text-rose-900" : (sev.includes("ALT") ? "bg-amber-50 border-amber-200 text-amber-900" : "bg-sky-50 border-sky-200 text-sky-900");
+              return `<div class="p-2.5 rounded-xl border text-xs ${cls}"><strong>[${_esc(sev)}] ${_esc(a.titulo)}:</strong> ${_esc(a.recomendacao)}</div>`;
+            }).join("")}
+          </div>` : "";
+
+        const valDisp = ev.valor_estimado_identificado ? `R$ ${Number(ev.valor_estimado_identificado).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "Não detectado";
+
+        panel.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <span class="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">Submódulo 2A • Inteligência do Processo da Despesa (IPPC AGU/MGI)</span>
+              <h3 class="text-sm font-extrabold text-[#1b365d] mt-1">Checklist das 11 Peças Obrigatórias — ${_esc(ev.rito_identificado || "Processo Administrativo")}</h3>
+              <p class="text-[11px] text-slate-500">Enquadramento Novo DC: <strong>${_esc(ev.enquadramento_novo_dc || "—")}</strong> • Valor detectado: <strong>${valDisp}</strong> • Tetos Decreto 12.343/2024: R$ 62.725,59 (Art. 75, II) | R$ 125.451,15 (Art. 75, I)</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="px-3 py-1 rounded-xl text-xs font-black border ${scoreCls}">Instrução: ${ev.pecas_presentes || 0}/${ev.total_pecas || 11} (${score.toFixed(0)}%)</span>
+              <button onclick="switchRagSubmodule('2B')" class="px-3 py-1.5 rounded-xl text-xs font-black bg-[#1b365d] hover:bg-[#27394d] text-white transition">
+                📜 Ir para Contratos AGU →
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">${piecesHtml}</div>
+          ${alertsHtml}
+        `;
+      };
+
+      // ---------- SUBMÓDULO 2B.1: INGESTOR DE DOSSIÊ -> ART. 95 ----------
+      window.handleContractsDossierUpload = async function () {
+        const input = document.getElementById("c2bDossierFileInput");
+        const file = input?.files?.[0];
+        if (!file) return;
+        const loading = document.getElementById("c2bDossierLoading");
+        const resBox = document.getElementById("c2bDossierResult");
+        loading?.classList.remove("hidden");
+        resBox?.classList.add("hidden");
+        try {
+          const b64 = await _fileToBase64(file);
+          const resp = await fetch("/api/v1/contracts/analyze-dossier", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename: file.name, file_base64: b64 })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Falha ao analisar dossiê.");
+          window._c2bLastDossier = data;
+          _renderContractsDossierResult(data);
+        } catch (err) {
+          if (typeof showAppNotification === "function") showAppNotification(err.message, "error");
+          else alert(err.message);
+        } finally {
+          loading?.classList.add("hidden");
+          if (input) input.value = "";
+        }
+      };
+
+      function _renderContractsDossierResult(data) {
+        const box = document.getElementById("c2bDossierResult");
+        if (!box) return;
+        const dec = data.cabimento_contrato || {};
+        const ext = data.extracted_fields || {};
+        const exp = data.expense_audit || {};
+        const status = String(dec.decisao || "OBRIGATORIO").toUpperCase();
+        const badgeCls = status.includes("INCOMPAT")
+          ? "bg-rose-50 border-rose-300 text-rose-900"
+          : (status.includes("FACULT")
+              ? "bg-amber-50 border-amber-300 text-amber-900"
+              : "bg-emerald-50 border-emerald-300 text-emerald-900");
+        const icon = status.includes("INCOMPAT") ? "🚫" : (status.includes("FACULT") ? "⚖️" : "✅");
+        const canDraft = dec.permite_gerar_contrato !== false && !status.includes("INCOMPAT");
+        const valFmt = ext.valor_total ? `R$ ${Number(ext.valor_total).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}` : "[PREENCHER]";
+        const dotStr = [ext.ptres ? `PTRES ${ext.ptres}` : "", ext.natureza_despesa ? `ND ${ext.natureza_despesa}` : "", ext.nota_empenho ? `NE ${ext.nota_empenho}` : ""].filter(Boolean).join(" / ");
+
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div class="p-5 rounded-2xl border-2 ${badgeCls} space-y-3 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-sm font-black">${icon} Veredito Art. 95 / ON AGU nº 84/2024: ${_esc(dec.titulo || status)}</div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-white/80 border border-current">${_esc(dec.modelo_agu_recomendado || "AQUISICAO_GERAL")}</span>
+            </div>
+            <p class="text-xs leading-relaxed">${_esc(dec.fundamentacao || "")}</p>
+            <div class="text-[11px] font-semibold opacity-80">Fundamento Legal: ${_esc(dec.base_legal || "Art. 95 da Lei nº 14.133/2021")}</div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h4 class="text-sm font-extrabold text-[#1b365d]">Campos Extraídos do Dossiê (${Array.isArray(data.files_read) ? data.files_read.length : 1} arquivo(s) lido(s))</h4>
+                <p class="text-[11px] text-slate-500">Regra Zero Alucinação: campos ausentes no dossiê permanecem como [PREENCHER] para revisão humana.</p>
+              </div>
+              ${canDraft ? `
+                <button onclick="loadDossierIntoContractForm()" class="bg-[#1b365d] hover:bg-[#27394d] text-white font-black px-4 py-2.5 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
+                  <span>✨</span> Carregar Dados no Criador AGU
+                </button>` : `
+                <span class="text-xs font-black text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl">
+                  Elaboração de Contrato Bloqueada pela Natureza da Despesa
+                </span>`}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-black text-slate-500 uppercase">NUP / Processo</div><div class="font-mono font-bold text-slate-800 mt-0.5">${_esc(ext.nup || "[PREENCHER]")}</div></div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-black text-slate-500 uppercase">Valor Global</div><div class="font-mono font-bold text-emerald-800 mt-0.5">${valFmt}</div></div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-black text-slate-500 uppercase">CNPJ Fornecedor</div><div class="font-mono font-bold text-slate-800 mt-0.5">${_esc(ext.cnpj_contratada || "[PREENCHER]")}</div></div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 md:col-span-2"><div class="text-[10px] font-black text-slate-500 uppercase">Objeto Identificado</div><div class="font-semibold text-slate-800 mt-0.5">${_esc(ext.objeto || "[PREENCHER]")}</div></div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-black text-slate-500 uppercase">Rito / Dotação</div><div class="font-semibold text-slate-800 mt-0.5">${_esc(exp.rito_identificado || "Lei 14.133/2021")}${dotStr ? " • " + _esc(dotStr) : ""}</div></div>
+            </div>
+          </div>
+        `;
+      }
+
+      window.loadDossierIntoContractForm = function () {
+        const d = window._c2bLastDossier;
+        if (!d) return;
+        const ext = d.extracted_fields || {};
+        const dec = d.cabimento_contrato || {};
+        const exp = d.expense_audit || {};
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null && String(v).trim() !== "") el.value = v; };
+        setVal("c2bFormModelKey", dec.modelo_agu_recomendado || "AQUISICAO_GERAL");
+        setVal("c2bFormOrgName", ext.om_name || document.getElementById("userGlobalOrgName")?.value || "MARINHA DO BRASIL — CAPITANIA FLUVIAL DE JUAZEIRO");
+        setVal("c2bFormUasg", ext.uasg || "782340");
+        setVal("c2bFormNup", ext.nup || "");
+        setVal("c2bFormModality", exp.rito_identificado || "");
+        setVal("c2bFormObjeto", ext.objeto || "");
+        setVal("c2bFormSupplierCnpj", ext.cnpj_contratada || "");
+        if (ext.valor_total) setVal("c2bFormValorGlobal", Number(ext.valor_total).toFixed(2));
+        const dotStr = [ext.ptres ? `PTRES ${ext.ptres}` : "", ext.natureza_despesa ? `ND ${ext.natureza_despesa}` : "", ext.nota_empenho ? `NE ${ext.nota_empenho}` : ""].filter(Boolean).join(" / ");
+        setVal("c2bFormDotacao", dotStr);
+        window.switchContracts2BPanel("CREATE");
+        if (typeof showAppNotification === "function") showAppNotification("Dados do dossiê carregados no Criador de Contratos AGU!", "success");
+      };
+
+      // ---------- SUBMÓDULO 2B.2: CORRETOR CIRÚRGICO ART. 92 ----------
+      window.handleContractsAuditUpload = async function () {
+        const input = document.getElementById("c2bAuditFileInput");
+        const file = input?.files?.[0];
+        if (!file) return;
+        const kind = document.getElementById("c2bAuditKind")?.value || "AUTO";
+        const loading = document.getElementById("c2bAuditLoading");
+        loading?.classList.remove("hidden");
+        try {
+          const b64 = await _fileToBase64(file);
+          const resp = await fetch("/api/v1/contracts/audit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename: file.name, file_base64: b64, contract_kind: kind })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Falha na auditoria.");
+          window._c2bLastAudit = data.audit;
+          _renderContractsAuditResult(data.audit);
+        } catch (err) {
+          if (typeof showAppNotification === "function") showAppNotification(err.message, "error");
+          else alert(err.message);
+        } finally {
+          loading?.classList.add("hidden");
+          if (input) input.value = "";
+        }
+      };
+
+      window.runContractsAuditFromText = async function () {
+        const text = (document.getElementById("c2bAuditTextInput")?.value || "").trim();
+        if (!text) { alert("Cole o texto da minuta de contrato ou aditivo."); return; }
+        const kind = document.getElementById("c2bAuditKind")?.value || "AUTO";
+        const loading = document.getElementById("c2bAuditLoading");
+        loading?.classList.remove("hidden");
+        try {
+          const resp = await fetch("/api/v1/contracts/audit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename: "minuta_colada.txt", text, contract_kind: kind })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Falha na auditoria.");
+          window._c2bLastAudit = data.audit;
+          _renderContractsAuditResult(data.audit);
+        } catch (err) {
+          if (typeof showAppNotification === "function") showAppNotification(err.message, "error");
+          else alert(err.message);
+        } finally {
+          loading?.classList.add("hidden");
+        }
+      };
+
+      function _renderContractsAuditResult(audit) {
+        const box = document.getElementById("c2bAuditResult");
+        if (!box || !audit) return;
+        const score = Number(audit.compliance_score || 0);
+        const critCount = Number(audit.critical_count || 0);
+        const risk = critCount > 0 ? "CRÍTICO" : (score >= 85 ? "BAIXO" : (score >= 60 ? "MODERADO" : "ALTO"));
+        const scoreCls = score >= 85 ? "bg-emerald-100 text-emerald-800 border-emerald-300" : (score >= 60 ? "bg-amber-100 text-amber-800 border-amber-300" : "bg-rose-100 text-rose-800 border-rose-300");
+        const matrix = Array.isArray(audit.art92_matrix) ? audit.art92_matrix : [];
+        const findings = Array.isArray(audit.findings) ? audit.findings : [];
+
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h4 class="text-sm font-extrabold text-[#1b365d]">Resultado da Auditoria Contratual (${_esc(audit.contract_kind || "CONTRATO")})</h4>
+                <p class="text-xs text-slate-500">Art. 92 (${audit.clausulas_conformes || 0}/${audit.total_clausulas_art92 || 19} cláusulas conformes) • Art. 92 § 3º • Art. 125 • Art. 94 PNCP • LGPD • Reforma Tributária 2026</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-xl text-xs font-black border ${scoreCls}">Score: ${score.toFixed(0)}/100 • Risco ${_esc(risk)}</span>
+                <button onclick="downloadContractsAuditReport('docx')" class="bg-[#1b365d] hover:bg-[#27394d] text-white font-black px-3.5 py-2 rounded-xl text-xs transition">📄 Parecer .DOCX</button>
+                <button onclick="downloadContractsAuditReport('pdf')" class="bg-[#c5a365] hover:bg-[#b59254] text-[#0e1a2b] font-black px-3.5 py-2 rounded-xl text-xs transition">📕 Parecer .PDF</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[11px] font-black uppercase text-slate-600 mb-2">Matriz das 19 Cláusulas Obrigatórias (Art. 92 da Lei nº 14.133/2021)</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                ${matrix.map(m => `
+                  <div class="px-2.5 py-2 rounded-lg border text-[11px] flex items-center justify-between gap-1.5 ${m.ok ? 'bg-emerald-50/50 border-emerald-200 text-emerald-900' : 'bg-rose-50/50 border-rose-200 text-rose-900'}">
+                    <span class="font-bold truncate" title="${_esc(m.clausula)}">${_esc(m.inciso)} — ${_esc(m.clausula)}</span>
+                    <span class="font-black shrink-0">${m.ok ? "✅" : "❌"}</span>
+                  </div>`).join("")}
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="text-[11px] font-black uppercase text-slate-600">Apontamentos e Redações Corretivas (${findings.length})</div>
+              ${findings.length === 0 ? `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">✅ Nenhuma inconsistência normativa detectada.</div>` : findings.map(f => {
+                const sev = String(f.criticidade || "ALTA").toUpperCase();
+                const sevCls = sev.includes("CRIT") || sev.includes("CRÍT") ? "bg-rose-100 text-rose-800" : (sev === "ALTA" ? "bg-amber-100 text-amber-800" : "bg-sky-100 text-sky-800");
+                return `
+                  <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1.5 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="font-extrabold text-[#1b365d]">${_esc(f.id || "")} — ${_esc(f.clausula || "")}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${sevCls}">${_esc(sev)}</span>
+                    </div>
+                    <p class="text-slate-700">${_esc(f.achado || "")}</p>
+                    <div class="text-[11px] font-semibold text-indigo-800">Base Legal: ${_esc(f.fundamentacao || "")}</div>
+                    ${f.correcao_sugerida ? `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-slate-900 font-medium"><strong>Redação Sugerida AGU:</strong> ${_esc(f.correcao_sugerida)}</div>` : ""}
+                  </div>`;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      window.downloadContractsAuditReport = async function (fmt) {
+        if (!window._c2bLastAudit) return;
+        const omName = (document.getElementById("userGlobalOrgName")?.value || "MARINHA DO BRASIL • CAPITANIA FLUVIAL DE JUAZEIRO").trim();
+        const ep = fmt === "pdf" ? "/api/v1/contracts/audit-report-pdf" : "/api/v1/contracts/audit-report-docx";
+        try {
+          const resp = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ audit: window._c2bLastAudit, om_name: omName })
+          });
+          if (!resp.ok) throw new Error("Falha ao gerar parecer de auditoria.");
+          const blob = await resp.blob();
+          _triggerBlobDownload(blob, fmt === "pdf" ? "Parecer_Auditoria_Contrato_Art92_AGU.pdf" : "Parecer_Auditoria_Contrato_Art92_AGU.docx");
+        } catch (err) {
+          alert(err.message);
+        }
+      };
+
+      // ---------- SUBMÓDULO 2B.3: CRIADOR AGU + PONTE ABA 1 ----------
+      window.importTab1ItemsIntoContractForm = function () {
+        const results = (typeof state !== "undefined" && Array.isArray(state.batchResults)) ? state.batchResults : [];
+        if (!results.length) {
+          alert("Nenhum item pesquisado na Aba 1. Execute uma pesquisa de preços ou importe um PDF Compras.gov.br na Aba 1 primeiro.");
+          return;
+        }
+        let total = 0;
+        const mapped = results.map((it, idx) => {
+          const qty = Number(it.quantity || it.quantidade || 1);
+          const unitPrice = Number(it.valor_unitario_referencia || it.estimated_unit_price || it.median || it.mean || 0);
+          const lineTotal = qty * unitPrice;
+          total += lineTotal;
+          return {
+            item: idx + 1,
+            code: String(it.code || it.catmat || ""),
+            catmat: String(it.code || it.catmat || ""),
+            description: String(it.description || it.descricao || "Item " + (idx + 1)),
+            descricao: String(it.description || it.descricao || "Item " + (idx + 1)),
+            unit: String(it.unit || it.unidade || "UN"),
+            unidade: String(it.unit || it.unidade || "UN"),
+            qty: qty,
+            quantidade: qty,
+            unit_price: unitPrice,
+            valor_unitario: unitPrice,
+            total_price: lineTotal,
+            valor_total: lineTotal
+          };
+        });
+        window._c2bFormItems = mapped;
+        const valEl = document.getElementById("c2bFormValorGlobal");
+        if (valEl && total > 0) valEl.value = total.toFixed(2);
+        const objEl = document.getElementById("c2bFormObjeto");
+        if (objEl && !objEl.value.trim()) {
+          const nomes = mapped.slice(0, 3).map(x => x.descricao).join("; ");
+          objEl.value = `Aquisição/Contratação de ${nomes}${mapped.length > 3 ? ` e demais itens (${mapped.length} itens no total)` : ""}, conforme especificações e quantitativos da Pesquisa de Preços IN 65/2021.`;
+        }
+        const orgEl = document.getElementById("c2bFormOrgName");
+        if (orgEl && !orgEl.value.trim()) {
+          orgEl.value = (document.getElementById("userGlobalOrgName")?.value || "MARINHA DO BRASIL — CAPITANIA FLUVIAL DE JUAZEIRO").trim();
+        }
+        const prev = document.getElementById("c2bFormItemsPreview");
+        if (prev) {
+          prev.classList.remove("hidden");
+          prev.innerHTML = `
+            <div class="font-extrabold text-[#1b365d]">✅ ${mapped.length} item(ns) importado(s) da Aba 1 — Total Global: R$ ${total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</div>
+            <div class="max-h-36 overflow-y-auto divide-y divide-slate-200">
+              ${mapped.map(m => `<div class="py-1 flex justify-between gap-2"><span class="truncate">${m.item}. [${_esc(m.catmat)}] ${_esc(m.descricao)} (${m.quantidade} ${_esc(m.unidade)})</span><span class="font-mono font-bold shrink-0">R$ ${m.valor_total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span></div>`).join("")}
+            </div>`;
+        }
+        if (typeof showAppNotification === "function") showAppNotification(`${mapped.length} itens importados da Aba 1 para a minuta contratual AGU!`, "success");
+      };
+
+      window.downloadGeneratedAguContract = async function (fmt) {
+        const modelKey = document.getElementById("c2bFormModelKey")?.value || "AQUISICAO_GERAL";
+        const dotRaw = (document.getElementById("c2bFormDotacao")?.value || "").trim();
+        const mPtres = dotRaw.match(/PTRES\s*[:=]?\s*([0-9]+)/i);
+        const mNd = dotRaw.match(/ND\s*[:=]?\s*([0-9.]+)/i);
+        const mNe = dotRaw.match(/NE\s*[:=]?\s*([0-9]{4}NE[0-9]+)/i);
+        const payload = {
+          model_kind: modelKey,
+          include_agu_notes: !!document.getElementById("c2bFormIncludeNotes")?.checked,
+          om_name: (document.getElementById("c2bFormOrgName")?.value || document.getElementById("userGlobalOrgName")?.value || "MARINHA DO BRASIL — CAPITANIA FLUVIAL DE JUAZEIRO").trim(),
+          uasg: (document.getElementById("c2bFormUasg")?.value || "782340").trim(),
+          nup: (document.getElementById("c2bFormNup")?.value || "").trim(),
+          contract_number: (document.getElementById("c2bFormContractNumber")?.value || "").trim(),
+          modalidade: (document.getElementById("c2bFormModality")?.value || "").trim(),
+          objeto: (document.getElementById("c2bFormObjeto")?.value || "").trim(),
+          contratada_nome: (document.getElementById("c2bFormSupplierName")?.value || "").trim(),
+          contratada_cnpj: (document.getElementById("c2bFormSupplierCnpj")?.value || "").trim(),
+          contratada_representante: (document.getElementById("c2bFormSupplierRep")?.value || "").trim(),
+          valor_total: Number(document.getElementById("c2bFormValorGlobal")?.value || 0),
+          data_orcamento: (document.getElementById("c2bFormDataBase")?.value || "").trim(),
+          indice_reajuste: document.getElementById("c2bFormIndice")?.value || "IPCA/IBGE",
+          vigencia_meses: Number(document.getElementById("c2bFormVigencia")?.value || 12),
+          ptres: mPtres ? mPtres[1] : dotRaw,
+          natureza_despesa: mNd ? mNd[1] : "",
+          nota_empenho: mNe ? mNe[1] : "",
+          gestor_nome: (document.getElementById("c2bFormGestor")?.value || "").trim(),
+          fiscal_nome: (document.getElementById("c2bFormFiscal")?.value || "").trim(),
+          items: Array.isArray(window._c2bFormItems) ? window._c2bFormItems : []
+        };
+        const ep = fmt === "pdf" ? "/api/v1/contracts/generate-pdf" : "/api/v1/contracts/generate-docx";
+        try {
+          const resp = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!resp.ok) {
+            const errData = await resp.json().catch(() => ({}));
+            throw new Error(errData.error || "Falha ao gerar minuta contratual AGU.");
+          }
+          const blob = await resp.blob();
+          _triggerBlobDownload(blob, `Minuta_AGU_${modelKey}.${fmt === "pdf" ? "pdf" : "docx"}`);
+          if (typeof showAppNotification === "function") showAppNotification(`Minuta AGU (${modelKey}) gerada com sucesso em .${fmt.toUpperCase()}!`, "success");
+        } catch (err) {
+          alert(err.message);
+        }
+      };
     })();
   </script>
 

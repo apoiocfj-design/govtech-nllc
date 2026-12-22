@@ -1,17 +1,18 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Upload de minutas (.docx e .pdf) para auditoria assíncrona
+    // Upload de minutas (.docx, .pdf, .zip) restrito estritamente a usuários autenticados (máx 45MB)
     match /uploads_minutas/{fileName} {
-      // Permite upload de arquivos de até 50MB (DOCX ou PDF)
-      allow write: if request.resource.size < 50 * 1024 * 1024;
-      allow read: if true;
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+                   && request.resource.size < 45 * 1024 * 1024
+                   && request.resource.contentType.matches('application/(pdf|zip|x-zip-compressed|vnd\\.openxmlformats-officedocument\\.wordprocessingml\\.document)');
     }
 
-    // Minutas auditadas finais geradas pelo worker
+    // Minutas auditadas finais geradas exclusivamente pelo servidor (leitura apenas autenticada)
     match /minutas_auditadas/{fileName} {
-      allow read: if true;
-      allow write: if false; // Gerado exclusivamente pelo Cloud Functions / Admin SDK
+      allow read: if request.auth != null;
+      allow write: if false;
     }
 
     // Bloqueio padrão para qualquer outra pasta

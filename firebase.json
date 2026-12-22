@@ -7,7 +7,11 @@
     ],
     "ignore": [
       "firebase.json",
-      "**/.*"
+      "**/.*",
+      "icon_b64.txt",
+      "logo_b64.txt",
+      "preview_app.html",
+      "src/**"
     ],
     "headers": [
       {
@@ -48,16 +52,8 @@
       }
     ]
   },
-  "firestore": {
-    "rules": "firestore.rules"
-  },
   "storage": {
     "rules": "storage.rules"
-  },
-  "extensions": {
-    "firestore-bigquery-export-lotes": "firebase/firestore-bigquery-export@^0.1.48",
-    "firestore-bigquery-export-itens": "firebase/firestore-bigquery-export@^0.1.48",
-    "firestore-bigquery-export-saneados": "firebase/firestore-bigquery-export@^0.1.48"
   },
   "functions": [
     {

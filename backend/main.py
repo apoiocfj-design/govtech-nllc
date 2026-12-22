@@ -88,6 +88,18 @@ from risk_matrix_generator import build_risk_matrix_docx_bytes
 from audit_trail import audit_trail_manager
 from pncp_integration import build_pncp_procurement_payload, validate_pncp_payload
 from gov_pdf_importer import parse_gov_price_research_pdf
+from expense_process_rules import evaluate_expense_process
+from dossier_ingestor import ingest_dossier_bytes, analyze_expense_dossier_for_contract
+from contract_auditor import (
+    audit_contract_file_bytes,
+    audit_contract_text,
+    build_contract_audit_report_docx,
+    build_contract_audit_report_pdf,
+)
+from contract_generator import (
+    build_contract_agu_docx_bytes,
+    build_contract_agu_pdf_bytes,
+)
 
 price_controller = PriceResearchController()
 rag_auditor = RAGLegalAuditor(similarity_threshold=0.45)
@@ -440,7 +452,47 @@ def _execute_batch_research_items(items_in: list, months_back: int = 12, uf: str
     }
 
 
+_ALLOWED_CORS_ORIGINS = {
+    "https://govtech-cfj.web.app",
+    "https://govtech-cfj.firebaseapp.com",
+    "https://admin-cfj.web.app",
+    "https://admin-cfj.firebaseapp.com",
+    "https://govtech-nllc.onrender.com",
+}
+
+
+def _safe_filename(name: str, default: str = "documento.bin") -> str:
+    """Remove caracteres perigosos (CRLF, aspas, barras) para impedir Header Injection."""
+    cleaned = re.sub(r'[\r\n"\\/]+', "_", str(name or "").strip())
+    cleaned = re.sub(r"\.\.+", ".", cleaned).strip(" ._")
+    return (cleaned or default)[:160]
+
+
+def _safe_int(val, default: int, min_v: int = None, max_v: int = None) -> int:
+    try:
+        n = int(float(val))
+    except (TypeError, ValueError):
+        n = default
+    if min_v is not None and n < min_v:
+        n = min_v
+    if max_v is not None and n > max_v:
+        n = max_v
+    return n
+
+
 class GovTechAppHandler(BaseHTTPRequestHandler):
+    timeout = 45  # Impede threads presas indefinidamente em conexões lentas/interrompidas
+
+    def _cors_origin(self) -> str:
+        origin = (self.headers.get("Origin") or "").strip() if self.headers else ""
+        if not origin:
+            return "https://govtech-cfj.web.app"
+        if origin in _ALLOWED_CORS_ORIGINS:
+            return origin
+        if origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:") or origin in ("http://localhost", "http://127.0.0.1"):
+            return origin
+        return "https://govtech-cfj.web.app"
+
     def log_message(self, format: str, *args) -> None:
         # Silencia ruído excessivo de polling /api/v1/jobs/<id>/status
         if args and isinstance(args[0], str) and "/api/v1/jobs/" in args[0] and "/status" in args[0]:
@@ -456,7 +508,8 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 body = gzip.compress(body, compresslevel=5)
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+            self.send_header("Vary", "Origin, Accept-Encoding")
             if use_gzip:
                 self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
@@ -467,10 +520,12 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
 
     def _send_binary(self, content: bytes, content_type: str, filename: str):
         try:
+            safe_fn = _safe_filename(filename)
             self.send_response(200)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_fn}"')
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+            self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()
@@ -481,11 +536,13 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
     def _send_file_stream(self, file_path: str, content_type: str, filename: str):
         """Envia arquivo grande em streaming (chunks de 64 KB) direto do disco sem estourar RAM."""
         try:
+            safe_fn = _safe_filename(filename)
             file_size = os.path.getsize(file_path)
             self.send_response(200)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_fn}"')
+            self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+            self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
             self.send_header("Content-Length", str(file_size))
             self.end_headers()
@@ -501,12 +558,14 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+        self.send_header("Vary", "Origin")
         self.end_headers()
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", self._cors_origin())
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
         self.end_headers()
@@ -632,12 +691,38 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
             })
             return
 
-        # 2.1 Busca por Palavras-Chave no Catálogo Oficial CNBS (CATMAT + CATSER)
+        # 2.1 Busca por Palavras-Chave no Catálogo Oficial CNBS (CATMAT + CATSER) com teto anti-OOM e fallback API v2.0 (2026)
         if path == "/api/v1/catalog/search":
-            q = qs.get("q", [""])[0]
+            q = qs.get("q", [""])[0].strip()
             item_type = qs.get("type", ["ALL"])[0]
-            limit = int(qs.get("limit", ["25"])[0])
+            limit = _safe_int(qs.get("limit", ["25"])[0], default=25, min_v=1, max_v=100)
             res = catalog_engine.search(query=q, item_type=item_type, limit=limit)
+            # Fallback ao vivo para códigos CATMAT novos (2026) que ainda não constam no SQLite local
+            if q.isdigit() and not (res.get("results") or []):
+                try:
+                    import requests as _req
+                    r_live = _req.get(
+                        "https://dadosabertos.compras.gov.br/modulo-material/4_consultarItemMaterial",
+                        params={"codigoItem": int(q), "pagina": 1},
+                        timeout=4.5,
+                        headers={"Accept": "application/json"},
+                    )
+                    if r_live.status_code == 200:
+                        rows_l = r_live.json().get("resultado") or []
+                        if rows_l:
+                            row0 = rows_l[0]
+                            res["results"] = [{
+                                "codigo": int(row0.get("codigoItem") or q),
+                                "code": int(row0.get("codigoItem") or q),
+                                "item_type": "MATERIAL",
+                                "type": "MATERIAL",
+                                "descricao": str(row0.get("descricaoItem") or f"Material CATMAT {q}").strip(),
+                                "nome_pdm_ou_classe": str(row0.get("nomePdm") or "").strip(),
+                                "source": "API Compras.gov.br v2.0 (Ao Vivo)",
+                            }]
+                            res["total"] = 1
+                except Exception:
+                    pass
             self._send_json(200, res)
             return
 
@@ -2463,6 +2548,15 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                             "diff_segments": el.get("diff_segments", []),
                         })
 
+                # Avaliação determinística do Processo da Despesa (11 Peças IPPC AGU/MGI + Art. 72 + Limites Decreto 12.343/2024)
+                try:
+                    _eval_text = "\n\n".join(combined_chunks) if "combined_chunks" in locals() and combined_chunks else ""
+                    if not _eval_text:
+                        _eval_text = "\n".join(str(el.get("text") or "") for el in audited_doc.get("elements", []))
+                    expense_process_evaluation = evaluate_expense_process(_eval_text, filename=filename or "")
+                except Exception as _ep_exc:
+                    expense_process_evaluation = {"error": str(_ep_exc)}
+
                 response_payload = {
                     "status": "SUCCESS",
                     "doc_session_id": doc_session_id,
@@ -2476,6 +2570,7 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                     "audit_summary": audited_doc.get("audit_summary", {}),
                     "signatures": audited_doc.get("signatures", []),
                     "deep_audit": deep_audit_result,
+                    "expense_process_evaluation": expense_process_evaluation,
                 }
                 self._send_json(200, response_payload)
             except Exception as exc:
@@ -2662,6 +2757,157 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 )
             except Exception as exc:
                 self._send_json(500, {"error": str(exc)})
+            return
+
+        # =====================================================================
+        # SUBMÓDULO 2A — AVALIAÇÃO DO PROCESSO DA DESPESA (IPPC AGU/MGI + ART. 72)
+        # =====================================================================
+        if parsed.path == "/api/v1/expense/evaluate-process":
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                text_input = str(data.get("text") or "").strip()
+                filename = str(data.get("filename") or "processo_despesa").strip()
+                b64_content = str(data.get("file_base64") or "").strip()
+                data["file_base64"] = ""
+                if not text_input and b64_content:
+                    if "," in b64_content and b64_content.lower().startswith("data:"):
+                        b64_content = b64_content.split(",", 1)[1]
+                    file_bytes = base64.b64decode(b64_content)
+                    del b64_content
+                    ingested = ingest_dossier_bytes(file_bytes, filename)
+                    text_input = ingested.get("combined_text") or ""
+                if not text_input:
+                    self._send_json(400, {"error": "Envie texto ou arquivo (.PDF, .DOCX ou .ZIP) do processo de despesa."})
+                    return
+                evaluation = evaluate_expense_process(text_input, filename=filename)
+                self._send_json(200, {"status": "SUCCESS", "evaluation": evaluation})
+            except ValueError as v_exc:
+                self._send_json(400, {"error": str(v_exc)})
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao avaliar processo da despesa: {exc}"})
+            return
+
+        # =====================================================================
+        # SUBMÓDULO 2B — CRIADOR & CORRETOR INTELIGENTE DE CONTRATOS (PADRÃO AGU)
+        # =====================================================================
+        if parsed.path == "/api/v1/contracts/analyze-dossier":
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                filename = str(data.get("filename") or "dossie_despesa.pdf").strip()
+                b64_content = str(data.get("file_base64") or "").strip()
+                data["file_base64"] = ""
+                if not b64_content:
+                    self._send_json(400, {"error": "Envie um arquivo (.PDF, .DOCX ou .ZIP) da execução de despesa."})
+                    return
+                if "," in b64_content and b64_content.lower().startswith("data:"):
+                    b64_content = b64_content.split(",", 1)[1]
+                file_bytes = base64.b64decode(b64_content)
+                del b64_content
+                result = analyze_expense_dossier_for_contract(file_bytes, filename)
+                self._send_json(200, {"status": "SUCCESS", **result})
+            except ValueError as v_exc:
+                self._send_json(400, {"error": str(v_exc)})
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao analisar dossiê de despesa: {exc}"})
+            return
+
+        if parsed.path == "/api/v1/contracts/audit":
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                filename = str(data.get("filename") or "minuta_contrato").strip()
+                contract_kind = str(data.get("contract_kind") or "AUTO").strip()
+                text_input = str(data.get("text") or "").strip()
+                b64_content = str(data.get("file_base64") or "").strip()
+                data["file_base64"] = ""
+                if b64_content:
+                    if "," in b64_content and b64_content.lower().startswith("data:"):
+                        b64_content = b64_content.split(",", 1)[1]
+                    file_bytes = base64.b64decode(b64_content)
+                    del b64_content
+                    audit_res = audit_contract_file_bytes(file_bytes, filename, contract_kind=contract_kind)
+                elif text_input:
+                    audit_res = audit_contract_text(text_input, filename=filename, contract_kind=contract_kind)
+                else:
+                    self._send_json(400, {"error": "Envie um arquivo (.PDF, .DOCX ou .ZIP) ou cole o texto da minuta de contrato/aditivo."})
+                    return
+                self._send_json(200, {"status": "SUCCESS", "audit": audit_res})
+            except ValueError as v_exc:
+                self._send_json(400, {"error": str(v_exc)})
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao auditar contrato: {exc}"})
+            return
+
+        if parsed.path in ("/api/v1/contracts/audit-report-docx", "/api/v1/contracts/audit-report-pdf"):
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                audit_obj = data.get("audit")
+                if not isinstance(audit_obj, dict):
+                    self._send_json(400, {"error": "Objeto 'audit' inválido para gerar o relatório."})
+                    return
+                om_name = str(data.get("om_name") or "MARINHA DO BRASIL • CAPITANIA FLUVIAL DE JUAZEIRO").strip()
+                if parsed.path.endswith("-docx"):
+                    out_bytes = build_contract_audit_report_docx(audit_obj, om_name=om_name)
+                    self._send_binary(
+                        out_bytes,
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "Parecer_Auditoria_Contrato_Art92_AGU.docx",
+                    )
+                else:
+                    out_bytes = build_contract_audit_report_pdf(audit_obj, om_name=om_name)
+                    self._send_binary(
+                        out_bytes,
+                        "application/pdf",
+                        "Parecer_Auditoria_Contrato_Art92_AGU.pdf",
+                    )
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao gerar parecer de auditoria contratual: {exc}"})
+            return
+
+        if parsed.path in ("/api/v1/contracts/generate-docx", "/api/v1/contracts/generate-pdf"):
+            try:
+                data = json.loads(raw_body or "{}")
+                del raw_body
+                if not isinstance(data, dict):
+                    self._send_json(400, {"error": "Payload inválido para geração de contrato AGU."})
+                    return
+                # Normalização retrocompatível de chaves (PT/EN)
+                model_kind = str(data.get("model_kind") or data.get("model_key") or "AQUISICAO_GERAL").strip().upper()
+                data["model_kind"] = model_kind
+                if not data.get("om_name") and data.get("org_name"):
+                    data["om_name"] = data["org_name"]
+                if not data.get("modalidade") and data.get("modality"):
+                    data["modalidade"] = data["modality"]
+                if not data.get("contratada_nome") and data.get("supplier_name"):
+                    data["contratada_nome"] = data["supplier_name"]
+                if not data.get("contratada_cnpj") and data.get("supplier_cnpj"):
+                    data["contratada_cnpj"] = data["supplier_cnpj"]
+                if not data.get("contratada_representante") and data.get("supplier_representative"):
+                    data["contratada_representante"] = data["supplier_representative"]
+                if not data.get("valor_total") and data.get("valor_global"):
+                    data["valor_total"] = data["valor_global"]
+                if not data.get("data_orcamento") and data.get("data_base_orcamento"):
+                    data["data_orcamento"] = data["data_base_orcamento"]
+                safe_model = re.sub(r"[^A-Z0-9_]", "_", model_kind)[:40] or "CONTRATO_AGU"
+                if parsed.path.endswith("-docx"):
+                    out_bytes = build_contract_agu_docx_bytes(data)
+                    self._send_binary(
+                        out_bytes,
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        f"Minuta_AGU_{safe_model}.docx",
+                    )
+                else:
+                    out_bytes = build_contract_agu_pdf_bytes(data)
+                    self._send_binary(
+                        out_bytes,
+                        "application/pdf",
+                        f"Minuta_AGU_{safe_model}.pdf",
+                    )
+            except Exception as exc:
+                self._send_json(500, {"error": f"Falha ao gerar minuta contratual AGU: {exc}"})
             return
 
         self._send_json(404, {"error": "Endpoint POST não encontrado."})

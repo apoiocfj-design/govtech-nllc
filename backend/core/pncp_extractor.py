@@ -598,8 +598,19 @@ def capture_pncp_page_pdf(pncp_url: str, chave_or_id: str = None, timeout_sec: i
         # Fallback se não tiver Chrome: gera via ReportLab em memória
         return generate_pncp_dossier_pdf(compra, arquivos, quote_info={"pncp_or_compras_uri": pncp_url})
 
-    # Caso não tenhamos a chave estruturada, chama Chrome headless diretamente na URL com virtual-time-budget
+    # Caso não tenhamos a chave estruturada, chama Chrome headless diretamente na URL com allowlist estrita (anti-SSRF)
     if browser_exe and pncp_url:
+        from urllib.parse import urlparse as _urlparse
+        _p_chk = _urlparse(str(pncp_url).strip())
+        _host_chk = (_p_chk.hostname or "").lower()
+        _allowed_hosts = ("pncp.gov.br", "compras.gov.br", "comprasnet.gov.br", "serpro.gov.br", "gov.br")
+        _is_allowed = (
+            _p_chk.scheme == "https"
+            and bool(_host_chk)
+            and any(_host_chk == h or _host_chk.endswith("." + h) for h in _allowed_hosts)
+        )
+        if not _is_allowed:
+            return None
         uid_tok = uuid.uuid4().hex[:12]
         temp_out = os.path.join(CACHE_DIR, f"tmp_{uid_tok}.pdf")
         cmd = [

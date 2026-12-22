@@ -1,65 +1,63 @@
 /**
- * SERVICE WORKER - GOVTECH NLLC PWA
- * Cache Offline e Resiliência Operacional para Redes Restritas ou Remotas
+ * SERVICE WORKER - GOVTECH NLLC PWA (v3.0 — Network-First para HTML)
+ * Garante atualizações imediatas após cada deploy sem prender o usuário em cache antigo,
+ * mantendo fallback offline para ativos estáticos essenciais.
  */
 
-const CACHE_NAME = "govtech-nllc-v2.0";
+const CACHE_NAME = "govtech-nllc-v3.0";
 const OFFLINE_ASSETS = [
-  "/",
-  "/index.html",
-  "/preview_app.html",
   "/manifest.json",
   "/favicon.ico",
-  "/icon.png",
-  "/icon_transparent.png",
+  "/icon_transparent_96.png",
   "/brasao_oficial.png"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log("[PWA SW] Pre-caching offline assets");
-      return cache.addAll(OFFLINE_ASSETS).catch((e) => {
-        console.warn("[PWA SW] Pre-cache partial failure:", e);
-      });
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(OFFLINE_ASSETS).catch(() => {})
+    )
   );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            console.log("[PWA SW] Removing old cache:", key);
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : null))
+      )
+    )
   );
   self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  // Ignora requisições de API de backend para não cachear dados desatualizados
-  if (event.request.url.includes("/api/")) {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  if (req.url.includes("/api/") || req.url.includes("onrender.com") || req.url.includes("googleapis.com") || req.url.includes("firebase")) {
     return;
   }
 
+  // Network-First para páginas HTML (sempre entrega a versão mais recente publicada)
+  const isNavOrHtml = req.mode === "navigate" || req.url.endsWith("/") || req.url.includes(".html");
+  if (isNavOrHtml) {
+    event.respondWith(
+      fetch(req)
+        .then((resp) => {
+          if (resp && resp.ok) {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
+          }
+          return resp;
+        })
+        .catch(() => caches.match(req).then((r) => r || caches.match("/index.html")))
+    );
+    return;
+  }
+
+  // Cache-First apenas para imagens/ícones estáticos
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request).catch(() => {
-        // Fallback offline para navegação principal
-        if (event.request.mode === "navigate") {
-          return caches.match("/index.html");
-        }
-      });
-    })
+    caches.match(req).then((cached) => cached || fetch(req))
   );
 });
