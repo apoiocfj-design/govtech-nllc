@@ -1299,17 +1299,28 @@ class GovTechAppHandler(BaseHTTPRequestHandler):
                 self._send_json(500, {"status": "ERROR", "error": str(exc), "items": []})
             return
 
-        # 14. Detalhes Completos, Itens e Arquivos da IRP / Edital SRP / Ata SRP (PNCP)
+        # 14. Detalhes Completos, Itens e Arquivos da IRP / Edital SRP / Ata SRP (Compras.gov.br / PNCP)
         if path == "/api/v1/irp/detail":
             cnpj = qs.get("cnpj", [""])[0]
             ano = qs.get("ano", [""])[0]
             seq = qs.get("seq", qs.get("sequencial", [""]))[0]
             doc_type = qs.get("doc_type", qs.get("type", ["auto"]))[0]
-            if not (cnpj and ano and seq):
-                self._send_json(400, {"status": "ERROR", "error": "Parâmetros 'cnpj', 'ano' e 'seq' são obrigatórios."})
+            id_compra = qs.get("id_compra", [""])[0]
+            numero_ata = qs.get("numero_ata", [""])[0]
+            uasg = qs.get("uasg", [""])[0]
+            if not id_compra and not (numero_ata and uasg) and not (cnpj and ano and seq):
+                self._send_json(400, {"status": "ERROR", "error": "Parâmetros 'id_compra' ou ('cnpj', 'ano' e 'seq') são obrigatórios."})
                 return
             try:
-                res = get_irp_detail(cnpj=cnpj, ano=ano, sequencial=seq, doc_type=doc_type)
+                res = get_irp_detail(
+                    cnpj=cnpj,
+                    ano=ano,
+                    sequencial=seq,
+                    doc_type=doc_type,
+                    id_compra=id_compra,
+                    numero_ata=numero_ata,
+                    uasg=uasg,
+                )
                 self._send_json(200, res)
             except Exception as exc:
                 self._send_json(500, {"status": "ERROR", "error": str(exc), "itens": [], "arquivos": []})

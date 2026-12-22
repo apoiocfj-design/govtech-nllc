@@ -7,8 +7,9 @@ Regulado pela Lei nº 14.133/2021 (Art. 86) e Decreto nº 11.462/2023.
 
 from __future__ import annotations
 
+import re
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -62,6 +63,31 @@ def _build_resilient_session() -> requests.Session:
 
 
 _HTTP_SESSION = _build_resilient_session()
+
+
+def _build_compras_gov_session() -> requests.Session:
+    """Sessão dedicada para dadosabertos.compras.gov.br (sem Origin/Referer de outro domínio para evitar WAF 403)."""
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "application/json",
+    })
+    retry = Retry(
+        total=2,
+        read=2,
+        connect=2,
+        backoff_factor=0.5,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset(["GET"]),
+        raise_on_status=False,
+    )
+    adapter = HTTPAdapter(max_retries=retry, pool_connections=10, pool_maxsize=10)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
+
+
+_COMPRAS_SESSION = _build_compras_gov_session()
 
 
 def _parse_datetime(dt_str: Optional[str]) -> Optional[datetime]:
@@ -343,6 +369,256 @@ def _fallback_consulta_v1_by_uf(
     }
 
 
+def _extract_pncp_parts(ctrl: str) -> tuple[str, str, str]:
+    """Extrai (cnpj, ano, seq) de um numeroControlePNCP (ex: 05587519000131-1-000046/2026)."""
+    m = re.match(r"^(\d{14})-\d+-(\d+)/(\d{4})", str(ctrl or "").strip())
+    if not m:
+        return "", "", ""
+    return m.group(1), m.group(3), str(int(m.group(2)))
+
+
+def _search_compras_gov_contratacoes_srp(
+    q_clean: str,
+    uf_clean: str,
+    esfera_clean: str,
+    pagina_num: int,
+    tam_pagina_num: int,
+) -> Dict[str, Any]:
+    """
+    Consulta oficial de Editais/Pregões SRP via API Dados Abertos Compras.gov.br
+    (/modulo-contratacoes/1_consultarContratacoes_PNCP_14133).
+    100% imune ao bloqueio WAF de pncp.gov.br em servidores cloud.
+    """
+    today = date.today()
+    d_ini = (today - timedelta(days=90)).strftime("%Y-%m-%d")
+    d_fim = today.strftime("%Y-%m-%d")
+    url = "https://dadosabertos.compras.gov.br/modulo-contratacoes/1_consultarContratacoes_PNCP_14133"
+
+    # Quando há termo de busca 'q', puxamos lote maior para filtrar localmente com precisão
+    fetch_size = 100 if q_clean else min(50, max(20, tam_pagina_num * 2))
+    params: Dict[str, Any] = {
+        "pagina": pagina_num,
+        "tamanhoPagina": fetch_size,
+        "dataPublicacaoPncpInicial": d_ini,
+        "dataPublicacaoPncpFinal": d_fim,
+        "codigoModalidade": 6,  # Pregão Eletrônico
+    }
+    if uf_clean and uf_clean in VALID_UFS:
+        params["unidadeOrgaoUfSigla"] = uf_clean
+
+    resp = _COMPRAS_SESSION.get(url, params=params, timeout=15)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Compras.gov Contratacoes HTTP {resp.status_code}")
+
+    payload = resp.json() or {}
+    raw_rows = payload.get("resultado") or []
+    total_api = int(payload.get("totalRegistros") or len(raw_rows))
+
+    # Se houver busca textual e 1ª página trouxe poucos matches, consulta página 2 também
+    q_lower = q_clean.lower()
+    if q_lower and len(raw_rows) >= fetch_size:
+        try:
+            p2 = dict(params, pagina=pagina_num + 1)
+            r2 = _COMPRAS_SESSION.get(url, params=p2, timeout=12)
+            if r2.status_code == 200:
+                raw_rows.extend((r2.json() or {}).get("resultado") or [])
+        except Exception:
+            pass
+
+    srp_rows: List[Dict[str, Any]] = []
+    other_rows: List[Dict[str, Any]] = []
+    for row in raw_rows:
+        if not isinstance(row, dict) or row.get("contratacaoExcluida"):
+            continue
+        row_uf = str(row.get("unidadeOrgaoUfSigla") or "").upper()
+        if uf_clean and row_uf != uf_clean:
+            continue
+        row_esf = str(row.get("orgaoEntidadeEsferaId") or "").upper()
+        if esfera_clean and row_esf and row_esf != esfera_clean:
+            continue
+
+        obj = str(row.get("objetoCompra") or "Sem descrição informada.")
+        orgao_nome = str(row.get("orgaoEntidadeRazaoSocial") or "Órgão Não Informado")
+        unid_nome = str(row.get("unidadeOrgaoNomeUnidade") or "")
+        if q_lower and q_lower not in obj.lower() and q_lower not in orgao_nome.lower() and q_lower not in unid_nome.lower():
+            continue
+
+        cnpj = str(row.get("orgaoEntidadeCnpj") or "").strip()
+        ano = str(row.get("anoCompraPncp") or "").strip()
+        seq = str(row.get("sequencialCompraPncp") or "").strip()
+        num_compra = str(row.get("numeroCompra") or seq).strip()
+        id_compra = str(row.get("idCompra") or "").strip()
+        ctrl = str(row.get("numeroControlePNCP") or "").strip()
+        is_srp = bool(row.get("srp"))
+        prazo_raw = row.get("dataEncerramentoPropostaPncp") or row.get("dataAberturaPropostaPncp")
+        dias_rest = _calculate_days_remaining(prazo_raw)
+        prazo_br = _format_datetime_br(prazo_raw)
+
+        link_pncp = (
+            f"https://pncp.gov.br/app/editais/{cnpj}/{ano}/{seq}"
+            if (cnpj and ano and seq)
+            else "https://pncp.gov.br/app/editais"
+        )
+        esf_map = {"F": "Federal", "E": "Estadual", "M": "Municipal", "D": "Distrital"}
+        item_obj = {
+            "id": ctrl or id_compra or f"edital_{cnpj}_{ano}_{seq}",
+            "id_compra": id_compra,
+            "document_type": "edital",
+            "is_edital": True,
+            "is_ata": False,
+            "title": f"{row.get('tipoInstrumentoConvocatorioNome') or 'Edital'} nº {num_compra}/{ano}" + (" (SRP)" if is_srp else ""),
+            "description": obj,
+            "numero_irp": seq,
+            "numero_exibicao": num_compra,
+            "numero_ata": "",
+            "numero_sequencial_compra_ata": "",
+            "ano_irp": ano,
+            "numero_controle_pncp": ctrl,
+            "orgao_cnpj": cnpj,
+            "orgao_nome": orgao_nome,
+            "unidade_nome": unid_nome,
+            "unidade_codigo": str(row.get("unidadeOrgaoCodigoUnidade") or ""),
+            "uasg": str(row.get("unidadeOrgaoCodigoUnidade") or ""),
+            "uf": row_uf,
+            "municipio_nome": str(row.get("unidadeOrgaoMunicipioNome") or ""),
+            "esfera_nome": esf_map.get(row_esf, "Federal / Estadual / Municipal"),
+            "modalidade_nome": f"{row.get('modalidadeNome') or 'Pregão Eletrônico'}" + (" (SRP)" if is_srp else ""),
+            "permite_adesao": is_srp,
+            "tipo_item_irp": "M",
+            "prazo_manifestacao": prazo_raw,
+            "prazo_manifestacao_formatado": prazo_br,
+            "dias_restantes": dias_rest,
+            "status_badge": _build_status_badge(dias_rest, "edital"),
+            "data_publicacao": _format_datetime_br(row.get("dataPublicacaoPncp")),
+            "link_pncp": link_pncp,
+            "cnpj_ano_seq": f"{cnpj}_{ano}_{seq}",
+        }
+        if is_srp:
+            srp_rows.append(item_obj)
+        else:
+            other_rows.append(item_obj)
+
+    combined = srp_rows + other_rows
+    return {
+        "total": len(combined) if q_lower else total_api,
+        "items": combined[:tam_pagina_num],
+    }
+
+
+def _search_compras_gov_arp(
+    q_clean: str,
+    uf_clean: str,
+    esfera_clean: str,
+    pagina_num: int,
+    tam_pagina_num: int,
+) -> Dict[str, Any]:
+    """
+    Consulta oficial de Atas de Registro de Preços (ARP) vigentes para Adesão (Carona)
+    via API Dados Abertos Compras.gov.br (/modulo-arp/1_consultarARP).
+    """
+    today = date.today()
+    d_ini = (today - timedelta(days=180)).strftime("%Y-%m-%d")
+    d_fim = today.strftime("%Y-%m-%d")
+    url = "https://dadosabertos.compras.gov.br/modulo-arp/1_consultarARP"
+
+    fetch_size = 100 if q_clean else min(50, max(15, tam_pagina_num))
+    params: Dict[str, Any] = {
+        "pagina": pagina_num,
+        "tamanhoPagina": fetch_size,
+        "dataVigenciaInicialMin": d_ini,
+        "dataVigenciaInicialMax": d_fim,
+    }
+    resp = _COMPRAS_SESSION.get(url, params=params, timeout=15)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Compras.gov ARP HTTP {resp.status_code}")
+
+    payload = resp.json() or {}
+    raw_rows = payload.get("resultado") or []
+    total_api = int(payload.get("totalRegistros") or len(raw_rows))
+
+    q_lower = q_clean.lower()
+    if q_lower and len(raw_rows) >= fetch_size:
+        try:
+            p2 = dict(params, pagina=pagina_num + 1)
+            r2 = _COMPRAS_SESSION.get(url, params=p2, timeout=12)
+            if r2.status_code == 200:
+                raw_rows.extend((r2.json() or {}).get("resultado") or [])
+        except Exception:
+            pass
+
+    formatted: List[Dict[str, Any]] = []
+    for row in raw_rows:
+        if not isinstance(row, dict) or row.get("ataExcluido"):
+            continue
+        obj = str(row.get("objeto") or "Ata de Registro de Preços vigente (Compras.gov.br).")
+        orgao_nome = str(row.get("nomeOrgao") or "Órgão Gerenciador Federal")
+        unid_nome = str(row.get("nomeUnidadeGerenciadora") or "")
+        num_ata = str(row.get("numeroAtaRegistroPreco") or "").strip()
+        uasg = str(row.get("codigoUnidadeGerenciadora") or "").strip()
+
+        if q_lower and q_lower not in obj.lower() and q_lower not in orgao_nome.lower() and q_lower not in unid_nome.lower() and q_lower not in num_ata.lower():
+            continue
+
+        ctrl_compra = str(row.get("numeroControlePncpCompra") or "").strip()
+        ctrl_ata = str(row.get("numeroControlePncpAta") or "").strip()
+        cnpj, ano_pncp, seq_pncp = _extract_pncp_parts(ctrl_compra or ctrl_ata)
+        ano = ano_pncp or str(row.get("anoCompra") or today.year)
+        seq = seq_pncp or str(row.get("numeroCompra") or "")
+        id_compra = str(row.get("idCompra") or "").strip()
+
+        prazo_raw = row.get("dataVigenciaFinal")
+        dias_rest = _calculate_days_remaining(prazo_raw)
+        prazo_br = _format_datetime_br(prazo_raw)
+
+        link_pncp = row.get("linkAtaPNCP") or row.get("linkCompraPNCP")
+        if not link_pncp:
+            if cnpj and ano and seq:
+                link_pncp = f"https://pncp.gov.br/app/editais/{cnpj}/{ano}/{seq}"
+            else:
+                link_pncp = "https://pncp.gov.br/app/atas"
+
+        formatted.append({
+            "id": ctrl_ata or id_compra or f"ata_{uasg}_{num_ata}",
+            "id_compra": id_compra,
+            "document_type": "ata",
+            "is_edital": False,
+            "is_ata": True,
+            "title": f"Ata SRP nº {num_ata} — UASG {uasg}" if num_ata else f"Ata SRP ({ano})",
+            "description": obj,
+            "numero_irp": seq or num_ata,
+            "numero_exibicao": num_ata or seq,
+            "numero_ata": num_ata,
+            "numero_sequencial_compra_ata": seq,
+            "ano_irp": ano,
+            "numero_controle_pncp": ctrl_ata or ctrl_compra,
+            "orgao_cnpj": cnpj,
+            "orgao_nome": orgao_nome,
+            "unidade_nome": unid_nome,
+            "unidade_codigo": uasg,
+            "uasg": uasg,
+            "uf": uf_clean or "BR",
+            "municipio_nome": "",
+            "esfera_nome": "Federal (SISG / Compras.gov.br)",
+            "modalidade_nome": f"Ata de Registro de Preços ({row.get('nomeModalidadeCompra') or 'Pregão'})",
+            "permite_adesao": True,
+            "tipo_item_irp": "M",
+            "prazo_manifestacao": prazo_raw,
+            "prazo_manifestacao_formatado": prazo_br,
+            "dias_restantes": dias_rest,
+            "status_badge": _build_status_badge(dias_rest, "ata"),
+            "data_publicacao": _format_datetime_br(row.get("dataAssinatura") or row.get("dataVigenciaInicial")),
+            "link_pncp": link_pncp,
+            "cnpj_ano_seq": f"{cnpj}_{ano}_{seq}",
+            "valor_total": float(row.get("valorTotal") or 0.0),
+            "quantidade_itens": int(row.get("quantidadeItens") or 0),
+        })
+
+    return {
+        "total": len(formatted) if q_lower else total_api,
+        "items": formatted[:tam_pagina_num],
+    }
+
+
 def search_irps(
     q: str = "",
     status: str = "aberta",
@@ -407,151 +683,83 @@ def search_irps(
     source_mode = status_clean
 
     try:
-        # 1. MODO ATA DE REGISTRO DE PREÇOS VIGENTE (ADESÃO / CARONA)
+        # MOTOR PRIMÁRIO OFICIAL: API Dados Abertos Compras.gov.br (100% online em cloud, sem bloqueio WAF)
         if is_ata_vigente:
-            params: Dict[str, Any] = {
-                "tipos_documento": "ata",
-                "ordenacao": "-data",
-                "pagina": pagina_num,
-                "tam_pagina": tam_pagina_num,
-                "status": "vigente",
-            }
-            if q_clean:
-                params["q"] = q_clean
-            if uf_clean:
-                params["ufs"] = uf_clean
-            if esfera_clean:
-                params["esferas"] = esfera_clean
-
-            raw_data = _query_pncp_search_api(params)
-            items_raw = raw_data.get("items") or []
-            if uf_clean:
-                items_raw = [it for it in items_raw if str(it.get("uf") or "").upper() == uf_clean]
-            if esfera_clean:
-                items_raw = [it for it in items_raw if _matches_esfera(it)]
-            total_found = int(raw_data.get("total") or len(items_raw))
-            formatted_items = [_format_search_item(it, "ata") for it in items_raw]
-
-        # 2. MODO EDITAIS E PREGÕES SRP (RECEBENDO PROPOSTAS)
+            res_arp = _search_compras_gov_arp(q_clean, uf_clean, esfera_clean, pagina_num, tam_pagina_num)
+            formatted_items = res_arp["items"]
+            total_found = res_arp["total"]
+            source_mode = "compras_gov_arp"
         elif is_srp_edital:
-            params = {
-                "tipos_documento": "edital",
-                "ordenacao": "-data",
-                "pagina": pagina_num,
-                "tam_pagina": tam_pagina_num,
-                "status": "recebendo_proposta",
-            }
-            if q_clean:
-                params["q"] = q_clean
-            if uf_clean:
-                params["ufs"] = uf_clean
-            if esfera_clean:
-                params["esferas"] = esfera_clean
-
-            raw_data = _query_pncp_search_api(params)
-            items_raw = raw_data.get("items") or []
-            if uf_clean:
-                items_raw = [it for it in items_raw if str(it.get("uf") or "").upper() == uf_clean]
-            if esfera_clean:
-                items_raw = [it for it in items_raw if _matches_esfera(it)]
-            total_found = int(raw_data.get("total") or len(items_raw))
-            formatted_items = [_format_search_item(it, "edital") for it in items_raw]
-
-        # 3. MODO IRP (COM EXPANSÃO AUTOMÁTICA PARA EDITAIS SRP & ATAS DA UF QUANDO UF TEM 0 IRPS)
+            res_ed = _search_compras_gov_contratacoes_srp(q_clean, uf_clean, esfera_clean, pagina_num, tam_pagina_num)
+            formatted_items = res_ed["items"]
+            total_found = res_ed["total"]
+            source_mode = "compras_gov_srp_edital"
         else:
-            irp_status_param = "todos" if status_clean in ["todas", "todos", ""] else "aberta"
-            params = {
-                "tipos_documento": "irp",
+            # Modo padrão ('aberta', 'em_andamento', 'todas'): combina Editais SRP (filtráveis por UF/Esfera)
+            # + Atas SRP vigentes (Compras.gov.br), garantindo resultados reais e imediatos!
+            ed_res = {"total": 0, "items": []}
+            arp_res = {"total": 0, "items": []}
+            try:
+                ed_res = _search_compras_gov_contratacoes_srp(q_clean, uf_clean, esfera_clean, pagina_num, tam_pagina_num)
+            except Exception:
+                pass
+            if not uf_clean and (not esfera_clean or esfera_clean == "F"):
+                try:
+                    arp_res = _search_compras_gov_arp(q_clean, uf_clean, esfera_clean, pagina_num, max(6, tam_pagina_num // 2))
+                except Exception:
+                    pass
+
+            ed_items = ed_res.get("items") or []
+            arp_items = arp_res.get("items") or []
+            combined: List[Dict[str, Any]] = []
+            max_len = max(len(ed_items), len(arp_items))
+            for i in range(max_len):
+                if i < len(ed_items):
+                    combined.append(ed_items[i])
+                if i < len(arp_items):
+                    combined.append(arp_items[i])
+
+            formatted_items = combined[:tam_pagina_num]
+            total_found = int(ed_res.get("total") or 0) + int(arp_res.get("total") or 0)
+            source_mode = "compras_gov_hybrid_srp"
+
+        if formatted_items:
+            out = {
+                "status": "SUCCESS",
+                "total": total_found,
+                "page": pagina_num,
+                "page_size": tam_pagina_num,
+                "uf_filter": uf_clean,
+                "esfera_filter": esfera_clean,
+                "source_mode": source_mode,
+                "is_edital_mode": is_srp_edital,
+                "items": formatted_items,
+            }
+            _IRP_SEARCH_CACHE.set(cache_key, out)
+            return out
+
+        # Se 0 itens (ex: termo de busca específico), tenta complementar no PNCP Search (timeout curto)
+        try:
+            params: Dict[str, Any] = {
+                "tipos_documento": "ata" if is_ata_vigente else ("edital" if is_srp_edital else "irp"),
                 "ordenacao": "-data",
                 "pagina": pagina_num,
                 "tam_pagina": tam_pagina_num,
-                "status": irp_status_param,
+                "status": "vigente" if is_ata_vigente else ("recebendo_proposta" if is_srp_edital else "aberta"),
             }
             if q_clean:
                 params["q"] = q_clean
             if uf_clean:
-                # IMPORTANTE: a API /api/search/ do PNCP exige 'ufs' (no plural) para filtrar por estado!
                 params["ufs"] = uf_clean
             if esfera_clean:
                 params["esferas"] = esfera_clean
-
-            raw_data = _query_pncp_search_api(params)
-            items_raw = raw_data.get("items") or []
-            # Blindagem estrita: jamais permitir itens de outra UF quando uf_clean foi selecionado
-            if uf_clean:
-                items_raw = [it for it in items_raw if str(it.get("uf") or "").upper() == uf_clean]
-            if esfera_clean:
-                items_raw = [it for it in items_raw if _matches_esfera(it)]
-
-            total_found = int(raw_data.get("total") or len(items_raw)) if items_raw else 0
-            formatted_items = [_format_search_item(it, "irp") for it in items_raw]
-
-            # Se o usuário filtrou por uma UF específica (ou termo) e o módulo IRP puro do PNCP
-            # possui 0 registros ativos naquela UF, complementamos automaticamente com Editais SRP
-            # abertos e Atas de Registro de Preços vigentes daquela mesma UF!
-            if len(formatted_items) == 0:
-                source_mode = "hybrid_srp_uf"
-                edital_params: Dict[str, Any] = {
-                    "tipos_documento": "edital",
-                    "ordenacao": "-data",
-                    "pagina": pagina_num,
-                    "tam_pagina": tam_pagina_num,
-                    "status": "recebendo_proposta",
-                }
-                if q_clean:
-                    edital_params["q"] = q_clean
-                if uf_clean:
-                    edital_params["ufs"] = uf_clean
-                if esfera_clean:
-                    edital_params["esferas"] = esfera_clean
-
-                edital_data = _query_pncp_search_api(edital_params)
-                edital_items = edital_data.get("items") or []
-                if uf_clean:
-                    edital_items = [it for it in edital_items if str(it.get("uf") or "").upper() == uf_clean]
-                if esfera_clean:
-                    edital_items = [it for it in edital_items if _matches_esfera(it)]
-
-                formatted_editais = [_format_search_item(it, "edital") for it in edital_items]
-
-                # Busca também Atas SRP vigentes na UF para adesão (Carona)
-                ata_params: Dict[str, Any] = {
-                    "tipos_documento": "ata",
-                    "ordenacao": "-data",
-                    "pagina": pagina_num,
-                    "tam_pagina": max(6, tam_pagina_num // 2),
-                    "status": "vigente",
-                }
-                if q_clean:
-                    ata_params["q"] = q_clean
-                if uf_clean:
-                    ata_params["ufs"] = uf_clean
-                if esfera_clean:
-                    ata_params["esferas"] = esfera_clean
-
-                try:
-                    ata_data = _query_pncp_search_api(ata_params)
-                    ata_items = ata_data.get("items") or []
-                    if uf_clean:
-                        ata_items = [it for it in ata_items if str(it.get("uf") or "").upper() == uf_clean]
-                    if esfera_clean:
-                        ata_items = [it for it in ata_items if _matches_esfera(it)]
-                    formatted_atas = [_format_search_item(it, "ata") for it in ata_items]
-                except Exception:
-                    ata_data = {}
-                    formatted_atas = []
-
-                # Intercala Editais abertos e Atas vigentes da UF selecionada
-                combined: List[Dict[str, Any]] = []
-                max_len = max(len(formatted_editais), len(formatted_atas))
-                for i in range(max_len):
-                    if i < len(formatted_editais):
-                        combined.append(formatted_editais[i])
-                    if i < len(formatted_atas):
-                        combined.append(formatted_atas[i])
-
-                formatted_items = combined[:tam_pagina_num]
-                total_found = int(edital_data.get("total") or 0) + int(ata_data.get("total") or 0)
+            resp_pncp = requests.get("https://pncp.gov.br/api/search/", params=params, headers=HEADERS, timeout=4)
+            if resp_pncp.status_code == 200:
+                pncp_items = (resp_pncp.json() or {}).get("items") or []
+                formatted_items = [_format_search_item(it, params["tipos_documento"]) for it in pncp_items]
+                total_found = int((resp_pncp.json() or {}).get("total") or len(formatted_items))
+        except Exception:
+            pass
 
         out = {
             "status": "SUCCESS",
@@ -568,28 +776,12 @@ def search_irps(
         return out
 
     except Exception as primary_exc:
-        # Fallback automático para API Consulta v1 (/api/consulta/v1/contratacoes/proposta?uf=...)
-        try:
-            fb = _fallback_consulta_v1_by_uf(q_clean, uf_clean, pagina_num, tam_pagina_num)
-            out = {
-                "status": "SUCCESS",
-                "total": fb["total"],
-                "page": pagina_num,
-                "page_size": tam_pagina_num,
-                "uf_filter": uf_clean,
-                "source_mode": "fallback_consulta_v1",
-                "is_edital_mode": True,
-                "items": fb["items"],
-            }
-            _IRP_SEARCH_CACHE.set(cache_key, out)
-            return out
-        except Exception as fb_exc:
-            return {
-                "status": "ERROR",
-                "message": f"Falha na comunicação com o PNCP ({primary_exc} / {fb_exc})",
-                "total": 0,
-                "items": [],
-            }
+        return {
+            "status": "ERROR",
+            "message": f"Falha temporária na consulta ao Compras.gov.br / PNCP ({primary_exc})",
+            "total": 0,
+            "items": [],
+        }
 
 
 def get_irp_detail(
@@ -597,30 +789,160 @@ def get_irp_detail(
     ano: str,
     sequencial: str,
     doc_type: str = "auto",
+    id_compra: str = "",
+    numero_ata: str = "",
+    uasg: str = "",
 ) -> Dict[str, Any]:
     """
-    Recupera os detalhes completos da IRP, Edital SRP ou Ata SRP no PNCP:
-    cabeçalho, lista de itens homologados/estimados e documentos anexos.
-    Suporta resolução automática entre /irp/{ano}/{seq} e /compras/{ano}/{seq}.
+    Recupera os detalhes completos da IRP, Edital SRP ou Ata SRP:
+    prioriza a API Oficial de Dados Abertos Compras.gov.br (100% online em cloud)
+    via idCompra ou numeroAtaRegistroPreco + UASG, com fallback para pncp.gov.br.
     """
     cnpj_clean = "".join(ch for ch in str(cnpj or "") if ch.isdigit())
     ano_clean = "".join(ch for ch in str(ano or "") if ch.isdigit())
     seq_raw = "".join(ch for ch in str(sequencial or "") if ch.isdigit())
     seq_clean = str(int(seq_raw)) if seq_raw else ""
     doc_type_clean = (doc_type or "auto").strip().lower()
+    id_compra_clean = str(id_compra or "").strip()
+    numero_ata_clean = str(numero_ata or "").strip()
+    uasg_clean = str(uasg or "").strip()
 
-    if not (cnpj_clean and ano_clean and seq_clean):
+    if not id_compra_clean and not (numero_ata_clean and uasg_clean) and not (cnpj_clean and ano_clean and seq_clean):
         return {
             "status": "ERROR",
-            "message": "Parâmetros CNPJ, Ano e Sequencial inválidos.",
+            "message": "Parâmetros insuficientes para consultar os itens.",
             "itens": [],
             "arquivos": [],
         }
 
-    cache_key = f"{cnpj_clean}_{ano_clean}_{seq_clean}_{doc_type_clean}"
+    cache_key = f"{cnpj_clean}_{ano_clean}_{seq_clean}_{doc_type_clean}_{id_compra_clean}_{numero_ata_clean}_{uasg_clean}"
     cached = _IRP_DETAIL_CACHE.get(cache_key)
     if cached is not None:
         return cached
+
+    # 1. CAMINHO PRIMÁRIO: API Dados Abertos Compras.gov.br (zero bloqueio WAF)
+    if id_compra_clean or (numero_ata_clean and uasg_clean):
+        try:
+            cleaned_items: List[Dict[str, Any]] = []
+            resolved_kind = "ata" if (doc_type_clean == "ata" or numero_ata_clean) else "edital"
+            orgao_nome = "Órgão Gerenciador (Compras.gov.br)"
+            unid_nome = f"UASG {uasg_clean}" if uasg_clean else ""
+            uf_val = ""
+            objeto_val = ""
+            prazo_val = ""
+            ctrl_pncp = ""
+
+            if id_compra_clean:
+                r_it = _COMPRAS_SESSION.get(
+                    "https://dadosabertos.compras.gov.br/modulo-contratacoes/2.1_consultarItensContratacoes_PNCP_14133_Id",
+                    params={"tipo": "idCompra", "codigo": id_compra_clean},
+                    timeout=15,
+                )
+                if r_it.status_code == 200:
+                    rows = (r_it.json() or {}).get("resultado") or []
+                    for it in rows:
+                        if not isinstance(it, dict):
+                            continue
+                        if not ctrl_pncp and it.get("idContratacaoPNCP"):
+                            ctrl_pncp = str(it.get("idContratacaoPNCP"))
+                        if not cnpj_clean and it.get("orgaoEntidadeCnpj"):
+                            cnpj_clean = str(it.get("orgaoEntidadeCnpj"))
+                        mat_serv = str(it.get("materialOuServico") or "M").upper()
+                        cleaned_items.append({
+                            "numero_item": it.get("numeroItemPncp") or it.get("numeroItemCompra"),
+                            "categoria": it.get("materialOuServicoNome") or ("Serviço" if mat_serv == "S" else "Material"),
+                            "tipo_codigo": "SERVICO" if mat_serv == "S" else "MATERIAL",
+                            "descricao": it.get("descricaoResumida") or it.get("descricaodetalhada") or it.get("descricao") or "Item sem descrição",
+                            "quantidade": float(it.get("quantidade") or 1.0),
+                            "unidade_fornecimento": it.get("unidadeMedida") or "UN",
+                            "criterio_julgamento": it.get("criterioJulgamentoNome") or "Menor Preço",
+                            "valor_unitario_estimado": float(it.get("valorUnitarioEstimado") or 0.0),
+                            "valor_total": float(it.get("valorTotal") or 0.0),
+                            "indicador_sigiloso": bool(it.get("orcamentoSigiloso") or False),
+                            "codigo_item_catalogo": str(it.get("codItemCatalogo") or ""),
+                        })
+
+            if not cleaned_items and numero_ata_clean and uasg_clean:
+                today = date.today()
+                r_arp = _COMPRAS_SESSION.get(
+                    "https://dadosabertos.compras.gov.br/modulo-arp/2_consultarARPItem",
+                    params={
+                        "pagina": 1,
+                        "tamanhoPagina": 100,
+                        "dataVigenciaInicialMin": (today - timedelta(days=360)).strftime("%Y-%m-%d"),
+                        "dataVigenciaInicialMax": today.strftime("%Y-%m-%d"),
+                        "numeroAtaRegistroPreco": numero_ata_clean,
+                        "codigoUnidadeGerenciadora": uasg_clean,
+                    },
+                    timeout=15,
+                )
+                if r_arp.status_code == 200:
+                    rows = (r_arp.json() or {}).get("resultado") or []
+                    for it in rows:
+                        if not isinstance(it, dict):
+                            continue
+                        if not prazo_val and it.get("dataVigenciaFinal"):
+                            prazo_val = str(it.get("dataVigenciaFinal"))
+                        tipo_item = str(it.get("tipoItem") or "Material")
+                        cleaned_items.append({
+                            "numero_item": it.get("numeroItem"),
+                            "categoria": tipo_item,
+                            "tipo_codigo": "SERVICO" if "serv" in tipo_item.lower() else "MATERIAL",
+                            "descricao": it.get("descricaoItem") or "Item da Ata SRP",
+                            "quantidade": float(it.get("quantidadeHomologadaItem") or 1.0),
+                            "unidade_fornecimento": "UN",
+                            "criterio_julgamento": "Menor Preço (Ata SRP)",
+                            "valor_unitario_estimado": float(it.get("valorUnitario") or 0.0),
+                            "valor_total": float(it.get("valorTotal") or 0.0),
+                            "indicador_sigiloso": False,
+                            "codigo_item_catalogo": str(it.get("codigoItem") or ""),
+                        })
+
+            if cleaned_items:
+                link_oficial = (
+                    f"https://pncp.gov.br/app/editais/{cnpj_clean}/{ano_clean}/{seq_clean}"
+                    if (cnpj_clean and ano_clean and seq_clean)
+                    else "https://pncp.gov.br/app/atas"
+                )
+                out = {
+                    "status": "SUCCESS",
+                    "resolved_kind": resolved_kind,
+                    "cnpj": cnpj_clean,
+                    "ano": ano_clean,
+                    "sequencial": seq_clean or numero_ata_clean,
+                    "numero_controle_pncp": ctrl_pncp,
+                    "processo": id_compra_clean,
+                    "objeto": objeto_val or f"Contratação / Ata SRP ({len(cleaned_items)} itens recuperados via Dados Abertos Compras.gov.br)",
+                    "orgao_nome": orgao_nome,
+                    "unidade_nome": unid_nome,
+                    "uf": uf_val,
+                    "municipio": "",
+                    "modalidade": "Ata de Registro de Preços (SRP)" if resolved_kind == "ata" else "Pregão Eletrônico (SRP)",
+                    "amparo_legal": "Lei nº 14.133/2021 • Decreto nº 11.462/2023",
+                    "valor_total_estimado": sum(x["valor_total"] for x in cleaned_items),
+                    "valor_total_homologado": sum(x["valor_total"] for x in cleaned_items),
+                    "prazo_manifestacao": prazo_val,
+                    "prazo_manifestacao_formatado": _format_datetime_br(prazo_val) if prazo_val else "Vigente",
+                    "dias_restantes": _calculate_days_remaining(prazo_val) if prazo_val else None,
+                    "total_itens": len(cleaned_items),
+                    "itens": cleaned_items,
+                    "total_arquivos": 0,
+                    "arquivos": [],
+                    "link_oficial_pncp": link_oficial,
+                    "link_plataforma_origem": link_oficial,
+                }
+                _IRP_DETAIL_CACHE.set(cache_key, out)
+                return out
+        except Exception:
+            pass
+
+    if not (cnpj_clean and ano_clean and seq_clean):
+        return {
+            "status": "ERROR",
+            "message": "Não foi possível carregar os itens para este registro no Compras.gov.br.",
+            "itens": [],
+            "arquivos": [],
+        }
 
     try:
         header_data: Dict[str, Any] = {}

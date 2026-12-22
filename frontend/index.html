@@ -9699,14 +9699,14 @@
               </div>
               <div class="flex items-center gap-1.5 flex-wrap">
                 <button
-                  onclick="openModalIrpDetail('${escapeHtml(it.orgao_cnpj)}', '${escapeHtml(it.ano_irp)}', '${escapeHtml(it.numero_irp)}', '${docType}')"
+                  onclick="openModalIrpDetail('${escapeHtml(it.orgao_cnpj || '')}', '${escapeHtml(it.ano_irp || '')}', '${escapeHtml(it.numero_irp || '')}', '${docType}', '${escapeHtml(it.id_compra || '')}', '${escapeHtml(it.numero_ata || '')}', '${escapeHtml(it.unidade_codigo || it.uasg || '')}')"
                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1e2d3d] hover:bg-[#27394d] text-white shadow-xs transition flex items-center gap-1"
                 >
                   📋 Ver Itens e Importar
                 </button>
                 ${it.is_ata ? `
                 <button
-                  onclick="openArpSaldoCaronaModal('${escapeHtml(it.numero_irp || '')}', '${escapeHtml(it.unidade_codigo || it.uasg || '')}', '${escapeHtml(it.orgao_nome || '')}')"
+                  onclick="openArpSaldoCaronaModal('${escapeHtml(it.numero_ata || it.numero_exibicao || it.numero_irp || '')}', '${escapeHtml(it.unidade_codigo || it.uasg || '')}', '${escapeHtml(it.orgao_nome || '')}')"
                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition flex items-center gap-1"
                   title="Consultar saldo de empenhos e limite legal de adesões (caronas) via API Compras.gov v2.0"
                 >
@@ -9726,14 +9726,14 @@
       }).join("");
     }
 
-    async function openModalIrpDetail(cnpj, ano, seq, docType = "auto") {
+    async function openModalIrpDetail(cnpj, ano, seq, docType = "auto", idCompra = "", numeroAta = "", uasg = "") {
       const modal = document.getElementById("modalIrpDetail");
       if (!modal) return;
       modal.classList.remove("hidden");
 
       const docLabel = docType === "ata" ? "ATA SRP" : (docType === "edital" ? "EDITAL SRP" : "IRP");
-      document.getElementById("modalIrpTitle").textContent = `${docLabel} ${seq}/${ano}`;
-      document.getElementById("modalIrpOrgao").textContent = "Carregando detalhes do PNCP...";
+      document.getElementById("modalIrpTitle").textContent = `${docLabel} ${numeroAta || seq}/${ano}`;
+      document.getElementById("modalIrpOrgao").textContent = "Carregando detalhes do Compras.gov.br / PNCP...";
       document.getElementById("modalIrpObjeto").textContent = "Buscando itens e documentos...";
       document.getElementById("modalIrpPrazo").textContent = "--";
       document.getElementById("modalIrpModalidade").textContent = "--";
@@ -9742,12 +9742,21 @@
       document.getElementById("modalIrpItemsCount").textContent = "0";
       document.getElementById("modalIrpFilesCount").textContent = "(carregando...)";
       document.getElementById("modalIrpItemsTbody").innerHTML = `
-        <tr><td colspan="6" class="p-6 text-center text-slate-400 font-bold">Consultando itens no Portal Nacional de Contratações Públicas (PNCP)...</td></tr>
+        <tr><td colspan="6" class="p-6 text-center text-slate-400 font-bold">Consultando itens na API Oficial do Compras.gov.br / PNCP...</td></tr>
       `;
       document.getElementById("modalIrpFilesList").innerHTML = "";
 
       try {
-        const resp = await fetch(`/api/v1/irp/detail?cnpj=${encodeURIComponent(cnpj)}&ano=${encodeURIComponent(ano)}&seq=${encodeURIComponent(seq)}&doc_type=${encodeURIComponent(docType)}`);
+        const qs = new URLSearchParams({
+          cnpj: cnpj || "",
+          ano: ano || "",
+          seq: seq || "",
+          doc_type: docType || "auto",
+          id_compra: idCompra || "",
+          numero_ata: numeroAta || "",
+          uasg: uasg || ""
+        });
+        const resp = await fetch(`/api/v1/irp/detail?${qs.toString()}`);
         const data = await resp.json();
 
         if (data.status !== "SUCCESS") {
