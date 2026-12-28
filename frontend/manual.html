@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Manual Completo de Uso — Sistema GovTech NLLC (Lei nº 14.133/2021)</title>
+  <title>Manual Didático Completo — Sistema GovTech NLLC (Lei nº 14.133/2021)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     html { scroll-behavior: smooth; }
@@ -12,19 +12,32 @@
       border-radius: 14px;
       overflow: hidden;
       background: #0f172a;
-      box-shadow: 0 10px 25px -10px rgba(15, 23, 42, 0.25);
+      box-shadow: 0 10px 25px -10px rgba(15, 23, 42, 0.22);
       cursor: zoom-in;
       transition: transform 0.18s ease, box-shadow 0.18s ease;
     }
     .shot-frame:hover {
       transform: translateY(-2px);
-      box-shadow: 0 18px 34px -12px rgba(15, 23, 42, 0.35);
+      box-shadow: 0 18px 34px -12px rgba(15, 23, 42, 0.34);
     }
     .nav-link.active {
       background: #0e1a2b;
       color: #f5d07d;
       font-weight: 800;
       border-left: 3px solid #c5a365;
+    }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #1b365d;
+      color: #f5d07d;
+      font-weight: 900;
+      font-size: 11px;
+      flex-shrink: 0;
     }
     @media print {
       .no-print { display: none !important; }
@@ -44,19 +57,17 @@
         <div class="w-10 h-10 rounded-xl bg-[#c5a365]/20 border border-[#c5a365]/50 flex items-center justify-center text-xl">📘</div>
         <div>
           <div class="text-[10px] font-black uppercase tracking-widest text-[#e5cfa0]">Marinha do Brasil • Capitania Fluvial de Juazeiro (UASG 782340)</div>
-          <h1 class="text-sm sm:text-base font-black tracking-tight">Manual Pormenorizado de Operação — Sistema GovTech NLLC (Lei nº 14.133/2021)</h1>
+          <h1 class="text-sm sm:text-base font-black tracking-tight">Manual Didático e Guia Prático de Operação — Sistema GovTech NLLC</h1>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="relative">
-          <input
-            id="manualSearchInput"
-            type="search"
-            placeholder="Buscar no manual (ex: Art. 95, ZIP, IRP, SICAF)..."
-            oninput="filterManualSections(this.value)"
-            class="w-64 sm:w-72 px-3 py-1.5 rounded-xl text-xs bg-white/10 border border-white/20 text-white placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-[#c5a365]"
-          />
-        </div>
+        <input
+          id="manualSearchInput"
+          type="search"
+          placeholder="Buscar assunto (ex: preço-alvo, Art. 95, ZIP, carona)..."
+          oninput="filterManualSections(this.value)"
+          class="w-64 sm:w-72 px-3 py-1.5 rounded-xl text-xs bg-white/10 border border-white/20 text-white placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-[#c5a365]"
+        />
         <button onclick="window.print()" class="px-3.5 py-1.5 rounded-xl text-xs font-black bg-[#c5a365] hover:bg-[#d6b676] text-[#0e1a2b] shadow-sm transition">
           🖨️ Imprimir / Salvar PDF
         </button>
@@ -68,28 +79,28 @@
   </header>
 
   <div class="max-w-[1520px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <!-- SIDEBAR SUMÁRIO -->
+    <!-- SUMÁRIO LATERAL -->
     <aside class="lg:col-span-3 no-print">
       <div class="sticky top-20 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3 max-h-[84vh] overflow-y-auto">
         <div class="text-[11px] font-black uppercase tracking-wider text-[#1b365d] border-b border-slate-100 pb-2">
-          Sumário Navegável
+          Índice Didático do Manual
         </div>
         <nav id="manualNav" class="space-y-1 text-xs">
-          <a href="#sec-intro" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">0. Visão Geral e Arquitetura</a>
-          <a href="#sec-login" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">1. Acesso Institucional e Cabeçalho</a>
-          <a href="#sec-aba1-stepper" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">2. Aba 1 — Pesquisa de Preços (Passos 1 e 2)</a>
-          <a href="#sec-aba1-central" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">3. Aba 1 — Resultados, Excel e Central de Peças</a>
+          <a href="#sec-intro" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">0. Como o Sistema Funciona (Visão Geral)</a>
+          <a href="#sec-login" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">1. Login, Segurança e Barra Superior</a>
+          <a href="#sec-aba1-stepper" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">2. Aba 1 — Pesquisa de Preços (Passo a Passo)</a>
+          <a href="#sec-aba1-central" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">3. Aba 1 — Preço-Alvo, Excel AGU e ZIP</a>
           <a href="#sec-aba2a" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">4. Aba 2A — Processo da Despesa &amp; Parecer</a>
           <a href="#sec-aba2b-dossie" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">5. Aba 2B.1 — Dossiê → Contrato (Art. 95)</a>
           <a href="#sec-aba2b-corretor" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">6. Aba 2B.2 — Corretor de Contratos (Art. 92)</a>
-          <a href="#sec-aba2b-criador" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">7. Aba 2B.3 — Criador AGU (10 Modelos)</a>
+          <a href="#sec-aba2b-criador" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">7. Aba 2B.3 — Criador de Contratos AGU</a>
           <a href="#sec-aba3-irp" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">8. Aba 3 — Radar de IRP &amp; Atas SRP</a>
-          <a href="#sec-aba4-usuarios" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">9. Aba 4 — Usuários &amp; Acessos (RBAC)</a>
-          <a href="#sec-faq" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">10. Perguntas Frequentes e Boas Práticas</a>
+          <a href="#sec-aba4-usuarios" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">9. Aba 4 — Usuários, Perfis e Permissões</a>
+          <a href="#sec-faq" class="nav-link block px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 transition">10. Dúvidas Frequentes e Boas Práticas</a>
         </nav>
         <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 space-y-1">
-          <div class="font-black">💡 Dica de Leitura</div>
-          <p>Clique em qualquer imagem (print de tela) para ampliá-la em tela cheia. Use <strong>Imprimir / Salvar PDF</strong> no topo para gerar a apostila oficial da OM.</p>
+          <div class="font-black">💡 Como aproveitar este manual</div>
+          <p>Cada capítulo explica: <strong>para que serve</strong>, <strong>como funciona nos bastidores</strong>, <strong>passo a passo real</strong> e <strong>dicas de auditoria (AGU/TCU)</strong>. Clique em qualquer print para ampliar.</p>
         </div>
       </div>
     </aside>
@@ -97,427 +108,512 @@
     <!-- CONTEÚDO PRINCIPAL -->
     <main class="lg:col-span-9 space-y-6">
 
-      <!-- CAPA / INTRODUÇÃO -->
-      <section id="sec-intro" class="manual-sec bg-gradient-to-br from-[#0e1a2b] via-[#1b365d] to-[#13263f] text-white rounded-2xl p-6 sm:p-8 shadow-md border border-[#c5a365]/40 space-y-4">
+      <!-- CAPÍTULO 0: VISÃO GERAL -->
+      <section id="sec-intro" class="manual-sec bg-gradient-to-br from-[#0e1a2b] via-[#1b365d] to-[#13263f] text-white rounded-2xl p-6 sm:p-8 shadow-md border border-[#c5a365]/40 space-y-5">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#c5a365] text-[#0e1a2b]">Edição Oficial 2026</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#c5a365] text-[#0e1a2b]">Guia Prático Oficial 2026</span>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 border border-white/20">Lei nº 14.133/2021</span>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 border border-white/20">IN SEGES/ME nº 65/2021</span>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 border border-white/20">Padrão CGU/AGU (Ger@AGU)</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 border border-white/20">Modelos CGU/AGU</span>
         </div>
-        <h2 class="text-2xl sm:text-3xl font-black tracking-tight">Manual Pormenorizado do Sistema GovTech NLLC</h2>
-        <p class="text-sm text-slate-200 leading-relaxed max-w-4xl">
-          O <strong>Sistema GovTech NLLC</strong> é uma plataforma institucional de inteligência em licitações, pesquisa de preços, auditoria jurídica preventiva e gestão contratual sob a égide da <strong>Nova Lei de Licitações e Contratos Administrativos (Lei nº 14.133/2021)</strong>. Este manual detalha, passo a passo e com capturas reais de cada tela, todos os menus, submenus, botões, critérios estatísticos e fundamentos jurídicos da ferramenta.
-        </p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
-          <div class="p-3.5 rounded-xl bg-white/10 border border-white/15">
-            <div class="text-xs font-black text-[#f5d07d]">1. Pesquisa de Preços</div>
-            <div class="text-[11px] text-slate-200 mt-1">Consultas oficiais Compras.gov.br (12M–48M), importação de PDF Gov, saneamento IN 65, Excel com 3 preços expositivos AGU, Certidões SICAF v2.0 e ZIP completo.</div>
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-black tracking-tight">Entenda o Sistema GovTech NLLC de Ponta a Ponta</h2>
+          <p class="text-sm text-slate-200 leading-relaxed mt-2">
+            Pense no <strong>GovTech NLLC</strong> como a linha de montagem completa da sua contratação pública. Em vez de fazer planilhas manuais, abrir dezenas de abas do governo para conferir certidões, revisar minutas no olho e montar contratos do zero, o sistema conecta <strong>todo o ciclo da despesa</strong> em 4 grandes módulos integrados:
+          </p>
+        </div>
+
+        <!-- FLUXO VISUAL DO CICLO DA CONTRATAÇÃO -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
+          <div class="p-4 rounded-xl bg-white/10 border border-white/15 space-y-1.5">
+            <div class="text-xs font-black text-[#f5d07d]">ETAPA 1 • ABA 1</div>
+            <div class="text-sm font-black">Formar o Preço</div>
+            <p class="text-[11px] text-slate-200 leading-relaxed">Pesquisa compras homologadas do governo (ou lê um PDF já baixado do Compras.gov.br), faz a matemática estatística da IN 65, verifica certidões reais das empresas e gera o pacote ZIP pronto para o processo.</p>
           </div>
-          <div class="p-3.5 rounded-xl bg-white/10 border border-white/15">
-            <div class="text-xs font-black text-[#f5d07d]">2. Minutas, Despesa &amp; Contratos</div>
-            <div class="text-[11px] text-slate-200 mt-1"><strong>2A:</strong> Auditoria de DFD/ETP/TR/Dispensas (11 peças IPPC + Art. 72). <strong>2B:</strong> Filtro Art. 95, Corretor Art. 92 e Criador dos 10 Modelos Oficiais AGU.</div>
+          <div class="p-4 rounded-xl bg-white/10 border border-white/15 space-y-1.5">
+            <div class="text-xs font-black text-[#f5d07d]">ETAPA 2 • ABA 2A</div>
+            <div class="text-sm font-black">Auditar a Despesa</div>
+            <p class="text-[11px] text-slate-200 leading-relaxed">Lê seus autos (DFD, ETP, TR, Aviso de Dispensa), confere se faltam peças do Art. 72 / IPPC AGU, checa tetos de dispensa e já devolve o Word corrigido + Parecer Jurídico em PDF.</p>
           </div>
-          <div class="p-3.5 rounded-xl bg-white/10 border border-white/15">
-            <div class="text-xs font-black text-[#f5d07d]">3. Radar IRP &amp; Atas SRP</div>
-            <div class="text-[11px] text-slate-200 mt-1">Monitoramento em tempo real de Editais SRP e Atas vigentes no Compras.gov.br/PNCP, importação de itens e consulta de saldo/carona.</div>
+          <div class="p-4 rounded-xl bg-white/10 border border-white/15 space-y-1.5">
+            <div class="text-xs font-black text-[#f5d07d]">ETAPA 3 • ABA 2B</div>
+            <div class="text-sm font-black">Criar / Corrigir Contrato</div>
+            <p class="text-[11px] text-slate-200 leading-relaxed">Avalia se o gasto exige contrato ou pode ser Nota de Empenho (Art. 95), audita minutas prontas nas 19 cláusulas do Art. 92 ou gera qualquer um dos 10 modelos oficiais da AGU puxando os itens da Aba 1.</p>
           </div>
-          <div class="p-3.5 rounded-xl bg-white/10 border border-white/15">
-            <div class="text-xs font-black text-[#f5d07d]">4. Usuários &amp; Auditoria</div>
-            <div class="text-[11px] text-slate-200 mt-1">Controle de acesso por perfil (RBAC), autenticação institucional Firebase Auth e trilha criptográfica SHA-256 de todas as ações.</div>
+          <div class="p-4 rounded-xl bg-white/10 border border-white/15 space-y-1.5">
+            <div class="text-xs font-black text-[#f5d07d]">ATALHO • ABA 3</div>
+            <div class="text-sm font-black">Aderir a Atas (SRP)</div>
+            <p class="text-[11px] text-slate-200 leading-relaxed">Busca Atas de Registro de Preços vigentes e Editais SRP de todo o Brasil para pegar carona ou manifestar interesse, consultando saldo e gerando o Ofício de Adesão.</p>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 1: LOGIN E CABEÇALHO -->
+      <!-- CAPÍTULO 1: LOGIN E CABEÇALHO -->
       <section id="sec-login" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
-          <span class="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">Capítulo 1</span>
-          <h2 class="text-xl font-black text-[#1b365d] mt-1">Acesso Institucional, Segurança e Barra Superior</h2>
+          <span class="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">Capítulo 1 • Primeiros Passos</span>
+          <h2 class="text-xl font-black text-[#1b365d] mt-1">Acesso Institucional, Segurança e Comandos da Barra Superior</h2>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed">
+          <strong>🎯 Para que serve esta tela?</strong> Garantir que apenas militares e servidores autorizados da Organização Militar acessem o sistema, registrando automaticamente quem elaborou cada pesquisa, auditoria ou minuta na Trilha de Auditoria oficial.
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/01_login.png', 'Tela de Autenticação Institucional — Acesso via NIP (8 dígitos) ou E-mail Institucional')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/01_login.png', 'Figura 1 — Tela de Autenticação Institucional por NIP ou E-mail')">
             <img src="assets/manual/01_login.png" alt="Tela de Login Institucional" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 1 — Tela de Autenticação Institucional com acesso restrito por NIP ou e-mail institucional.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 1 — Tela de Autenticação Institucional (clique para ampliar).</figcaption>
         </figure>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Como realizar o acesso</h3>
-            <ul class="list-disc pl-4 space-y-1.5 text-slate-700">
-              <li><strong>NIP (8 dígitos) ou E-mail Institucional:</strong> Digite apenas os 8 dígitos do NIP (ex.: <code>07364750</code>) ou seu e-mail corporativo cadastrado.</li>
-              <li><strong>Senha de Acesso:</strong> Use o ícone de olho à direita para conferir a digitação. Caso esqueça, clique em <strong>Esqueci minha senha</strong> para receber o link de redefinição no e-mail institucional.</li>
-              <li><strong>Segurança JWT:</strong> Todas as requisições autenticadas enviam o token criptográfico da sessão, protegendo os dados da Organização Militar.</li>
-            </ul>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <h3 class="font-black text-[#1b365d] text-sm">Passo a passo para entrar</h3>
+            <div class="flex gap-2.5"><span class="step-badge">1</span><p>No campo <strong>NIP ou E-mail Institucional</strong>, digite seu NIP com 8 dígitos (sem pontos ou traços, ex.: <code>07364750</code>) ou seu e-mail corporativo.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">2</span><p>Informe sua <strong>Senha de Acesso</strong> e clique em <strong>Entrar no GovTech →</strong>.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">3</span><p>Esqueceu a senha? Clique em <strong>🔑 Esqueci minha senha</strong>. O sistema envia um link seguro diretamente para o e-mail institucional cadastrado.</p></div>
           </div>
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Elementos da Barra Superior Global</h3>
-            <ul class="list-disc pl-4 space-y-1.5 text-slate-700">
-              <li><strong>OM / Órgão (UASG):</strong> Identifica a unidade gestora que aparecerá automaticamente nos cabeçalhos de todos os relatórios Word, PDF, Excel e Minutas AGU.</li>
-              <li><strong>Acessibilidade eMAG (<code>A-</code> / <code>A+</code>):</strong> Ajusta o tamanho da fonte em toda a interface conforme diretrizes de acessibilidade do Governo Federal.</li>
-              <li><strong>Botão Auditoria:</strong> Abre a <strong>Trilha de Auditoria Imutável (SHA-256)</strong>, registrando data, usuário, ação e fundamento legal de cada consulta ou exportação.</li>
-              <li><strong>Botão 📖 Manual:</strong> Permite consultar este manual ilustrado a qualquer momento sem sair do trabalho atual.</li>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <h3 class="font-black text-[#1b365d] text-sm">O que cada botão da Barra Superior faz</h3>
+            <ul class="space-y-2 text-slate-700">
+              <li><strong>OM / ÓRGÃO (topo esquerdo):</strong> Define o nome da OM e a UASG que serão carimbados automaticamente nos cabeçalhos de todos os relatórios Word, PDF, Excel e Contratos AGU.</li>
+              <li><strong>A- / A+ (topo direito):</strong> Aumenta ou diminui o tamanho das letras em toda a tela (acessibilidade eMAG).</li>
+              <li><strong>🛡️ Auditoria:</strong> Abre a <strong>Trilha Criptográfica SHA-256</strong>. Toda pesquisa, importação de PDF ou emissão de documento gera um registro imutável com data, hora, usuário e base legal — prova irrefutável perante TCU/CGU.</li>
+              <li><strong>📖 Manual de Uso:</strong> Abre este guia dentro de uma janela sobreposta sem perder o trabalho que você está fazendo.</li>
             </ul>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 2: ABA 1 — PESQUISA DE PREÇOS (PASSOS 1 E 2) -->
+      <!-- CAPÍTULO 2: ABA 1 — PESQUISA DE PREÇOS (PASSOS 1 E 2) -->
       <section id="sec-aba1-stepper" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
           <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">Capítulo 2 • Menu 1</span>
           <h2 class="text-xl font-black text-[#1b365d] mt-1">Aba 1 — Pesquisa de Preços em Lote (IN SEGES/ME nº 65/2021)</h2>
-          <p class="text-xs text-slate-500 mt-1">Fluxo operacional guiado em 3 passos, com consulta direta às APIs oficiais do Compras.gov.br e importação expressa de Relatório Detalhado (.PDF).</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed space-y-1">
+          <p><strong>🎯 Para que serve este módulo?</strong> Para descobrir o <strong>preço estimado oficial de mercado</strong> exigido pelo Art. 23 da Lei nº 14.133/2021 e pela IN SEGES/ME nº 65/2021 — sem precisar coletar orçamentos manualmente nem montar planilhas de média/mediana à mão.</p>
+          <p><strong>💡 Existem dois caminhos possíveis:</strong> (A) Pesquisar ao vivo nas compras homologadas do Compras.gov.br; ou (B) Importar um PDF de cotação detalhada que você já baixou do site do governo e gerar o processo ZIP completo em segundos.</p>
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/02_aba1_pesquisa_stepper.png', 'Aba 1 — Fluxo Oficial em 3 Passos, Importação de PDF Gov e Espectro Temporal 12M–48M')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/02_aba1_pesquisa_stepper.png', 'Figura 2 — Aba 1: Processos na Nuvem, Importação de PDF Gov e Fluxo em 3 Passos')">
             <img src="assets/manual/02_aba1_pesquisa_stepper.png" alt="Aba 1 Fluxo em 3 Passos" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 2 — Tela inicial da Aba 1 com botões de Processos na Nuvem, Importação de PDF Gov e o Fluxo Oficial em 3 Passos.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 2 — Tela principal da Aba 1 com o Fluxo Oficial em 3 Passos e a tabela de Itens do Lote.</figcaption>
         </figure>
 
+        <!-- EXPLICAÇÃO DIDÁTICA PASSO A PASSO -->
         <div class="space-y-4 text-xs leading-relaxed">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2">
-              <h3 class="font-black text-emerald-950 text-sm">📥 Importar Pesquisa Gov (.PDF) — Direto p/ ZIP</h3>
+            <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+              <h3 class="font-black text-emerald-950 text-sm">Atalho Expresso: 📥 Importar Pesquisa Gov (.PDF) — Direto p/ ZIP</h3>
               <p class="text-slate-700">
-                Se você já realizou a pesquisa diretamente no módulo <em>Pesquisa de Preços do Compras.gov.br</em> e baixou o <strong>Relatório Detalhado (.PDF)</strong>, clique neste botão verde. O sistema extrai todos os itens, cotações, fornecedores, UASGs e links PNCP em fila assíncrona (sem travar, mesmo em PDFs extensos) e libera imediatamente a geração do <strong>Processo Completo (.ZIP)</strong> idêntico ao de uma pesquisa nativa.
+                <strong>Quando usar:</strong> Quando você já fez a pesquisa no módulo <em>Pesquisa de Preços</em> do Compras.gov.br e salvou o <strong>Relatório Detalhado (.PDF)</strong>.
               </p>
-              <p class="text-[11px] font-semibold text-emerald-900">✔ Você pode escolher no modal se deseja aplicar o <strong>Saneamento Estatístico (IQR/Z-Score)</strong> ou manter 100% das cotações originais do PDF do governo.</p>
+              <p class="text-slate-700">
+                <strong>O que o sistema faz:</strong> Lê automaticamente todas as páginas do PDF (mesmo arquivos grandes, em fila assíncrona sem travar), extrai cada item, os preços unitários, os CNPJs dos fornecedores e os links oficiais do PNCP. Antes de processar, você escolhe se quer <strong>aplicar o saneamento estatístico</strong> (remover preços discrepantes) ou <strong>manter exatamente os preços originais do PDF</strong>. Ao terminar, você gera o mesmo <code>.ZIP</code> completo de uma pesquisa feita no app!
+              </p>
             </div>
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <h3 class="font-black text-[#1b365d] text-sm">☁️ Processos da OM (Nuvem Firestore)</h3>
+              <h3 class="font-black text-[#1b365d] text-sm">☁️ Processos da OM (Salvar e Retomar na Nuvem)</h3>
               <p class="text-slate-700">
-                Salve seu lote de itens e resultados na nuvem da Organização Militar para retomar depois, compartilhar com outro militar do setor de obtenção ou manter histórico organizado por NUP/processo.
+                <strong>Quando usar:</strong> Em licitações grandes (20, 50 ou 100 itens) que você precisa montar em dias diferentes ou dividir com outro militar do setor.
+              </p>
+              <p class="text-slate-700">
+                <strong>O que faz:</strong> Grava seu lote inteiro (itens, quantidades, cotações selecionadas e ajustes manuais) no banco seguro da OM (Firestore). Ao clicar em <strong>Processos da OM</strong>, você carrega qualquer pesquisa salva com 1 clique.
               </p>
             </div>
           </div>
 
+          <h3 class="font-black text-[#1b365d] text-sm pt-1">Como fazer uma Pesquisa Completa do Zero (Passo 1 → Passo 2 → Passo 3)</h3>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2">
-              <div class="font-black text-[#1b365d] text-sm">Passo 1 — Montar o Lote</div>
-              <ul class="list-disc pl-4 space-y-1 text-slate-700">
-                <li><strong>+ Adicionar Item:</strong> Busca códigos CATMAT (materiais) e CATSER (serviços) no catálogo oficial CNBS (com fallback ao vivo 2026).</li>
-                <li><strong>Colar Lista (DFD/TR):</strong> Cole vários itens ou códigos de uma vez para montagem em massa.</li>
-                <li><strong>Assistente IA (Linguagem Natural):</strong> Descreva o que precisa comprar em português simples e o assistente sugere os códigos CATMAT/CATSER exatos.</li>
-                <li>Na tabela inferior (<strong>Itens do Lote</strong>), ajuste quantidade, unidade e marque/desmarque quais itens deseja pesquisar.</li>
+            <div class="p-4 rounded-xl border-2 border-amber-200 bg-amber-50/30 space-y-2.5">
+              <div class="font-black text-[#1b365d] text-sm flex items-center gap-2"><span class="step-badge">1</span> Montar o Lote</div>
+              <p class="text-slate-600 italic">Nesta etapa você só escolhe o que vai comprar; o sistema ainda não consulta preços.</p>
+              <ul class="space-y-1.5 text-slate-700">
+                <li><strong>➕ Adicionar Item:</strong> Digite o nome do produto (ex.: <em>papel A4</em>) ou o código CATMAT/CATSER. O sistema consulta o catálogo oficial CNBS e mostra a descrição padronizada.</li>
+                <li><strong>📋 Colar Lista (DFD/TR):</strong> Copiou uma tabela de itens do DFD ou Word? Cole tudo de uma vez aqui e o sistema identifica os itens em lote.</li>
+                <li><strong>✨ Assistente IA (Linguagem Natural):</strong> Não sabe o código CATMAT? Escreva em português comum (ex.: <em>"preciso comprar 10 toners para impressora Brother HL-1212"</em>) e a IA sugere o código oficial.</li>
+                <li><strong>Tabela "Itens do Lote" (abaixo):</strong> Confira a quantidade, unidade de fornecimento (UN, CX, PCT, L) e use as caixinhas ☑️ para escolher quais itens serão pesquisados.</li>
               </ul>
             </div>
-            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
-              <div class="font-black text-[#1b365d] text-sm">Passo 2 — Pesquisar Preços no Governo</div>
-              <ul class="list-disc pl-4 space-y-1 text-slate-700">
-                <li><strong>Espectro Temporal (12M / 24M / 36M / 48M):</strong>
-                  <br>• <strong>12M:</strong> Regra geral (Art. 5º, I da IN 65/2021) — plena conformidade temporal.
-                  <br>• <strong>24M / 36M / 48M:</strong> Janela ampliada para itens com baixa liquidez — o sistema emite <strong>ressalva jurídica automática</strong> (Art. 5º, § 1º IN 65/2021 e Acórdão TCU 1.875/2021-P) em todos os documentos.
+
+            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+              <div class="font-black text-[#1b365d] text-sm flex items-center gap-2"><span class="step-badge">2</span> Pesquisar Preços no Governo</div>
+              <p class="text-slate-600 italic">Aqui o motor busca compras reais já homologadas por outros órgãos públicos.</p>
+              <ul class="space-y-1.5 text-slate-700">
+                <li><strong>Escolha o Espectro Temporal:</strong>
+                  <br>• <strong>12M (Padrão IN 65):</strong> Regra geral do Art. 5º, I. Use sempre primeiro.
+                  <br>• <strong>24M / 36M / 48M:</strong> Para itens raros ou específicos que não tiveram compras nos últimos 12 meses. <em>Nos bastidores, o sistema insere automaticamente a justificativa e ressalva legal (Art. 5º, § 1º da IN 65 e Acórdão TCU 1.875/2021-P) em todos os relatórios!</em>
                 </li>
-                <li><strong>Opção de Saneamento:</strong> Escolha aplicar o expurgo automático de preços inexequíveis/sobrepreço ou manter a amostra bruta.</li>
-                <li>Clique em <strong>🚀 Pesquisar Preços no Compras.gov.br</strong> para executar a coleta paralela.</li>
+                <li><strong>Saneamento Estatístico (Opcional):</strong> Quando ativado, o sistema expurga automaticamente preços inexequíveis (muito baixos) e sobrepreços (outliers), registrando a justificativa matemática de cada exclusão.</li>
+                <li>Clique em <strong>🚀 Pesquisar Preços no Compras.gov.br</strong> e acompanhe a barra de progresso.</li>
               </ul>
             </div>
-            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
-              <div class="font-black text-[#1b365d] text-sm">Passo 3 — Analisar e Gerar Processo</div>
-              <ul class="list-disc pl-4 space-y-1 text-slate-700">
-                <li><strong>Ver Resultados:</strong> Abre o painel detalhado de auditoria por item, onde você pode marcar ou desmarcar cotações individuais para ajustar a cesta até o <strong>preço-alvo</strong> desejado com recálculo instantâneo da Média, Mediana e CV%.</li>
-                <li><strong>Processo Completo (.ZIP):</strong> Compila todo o processo licitatório organizado em pastas numeradas, pronto para anexar ao SEI/NUP.</li>
+
+            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+              <div class="font-black text-[#1b365d] text-sm flex items-center gap-2"><span class="step-badge">3</span> Analisar e Gerar Processo</div>
+              <p class="text-slate-600 italic">Revise os números, faça ajustes finos se necessário e baixe o processo pronto.</p>
+              <ul class="space-y-1.5 text-slate-700">
+                <li><strong>📊 Ver Resultados:</strong> Abre o painel detalhado onde você vê todas as compras encontradas, qual métrica foi adotada (Média ou Mediana) e pode selecionar/desmarcar cotações.</li>
+                <li><strong>📦 Processo Completo (.ZIP):</strong> Empacota em 1 único arquivo todas as peças exigidas pela AGU e pelo TCU, organizadas em pastas numeradas prontas para juntada no NUP/SEI.</li>
               </ul>
             </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-900 text-slate-100 space-y-1.5">
+            <div class="text-xs font-black text-[#f5d07d]">🧠 Como o sistema decide entre MÉDIA e MEDIANA? (Regra Estatística IN 65/2021)</div>
+            <p class="text-xs text-slate-200">
+              Para cada item, o sistema calcula o <strong>Coeficiente de Variação (CV%)</strong> das cotações válidas:
+              se <strong>CV ≤ 25%</strong>, a amostra é <em>homogênea</em> e o sistema adota a <strong>MÉDIA SANEADA</strong>;
+              se <strong>CV &gt; 25%</strong>, os preços variam muito (amostra <em>heterogênea</em>) e o sistema adota automaticamente a <strong>MEDIANA SANEADA</strong> (protegendo a Administração contra distorções). Você também pode alternar manualmente para <em>Menor Preço</em> quando conveniente.
+            </p>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 3: ABA 1 — CENTRAL DE PEÇAS E RESULTADOS -->
+      <!-- CAPÍTULO 3: ABA 1 — RESULTADOS, PREÇO-ALVO, EXCEL AGU E CENTRAL DE PEÇAS -->
       <section id="sec-aba1-central" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
-          <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">Capítulo 3 • Menu 1 (Continuação)</span>
-          <h2 class="text-xl font-black text-[#1b365d] mt-1">Resultados Saneados, Excel (Padrão AGU) e Central de Peças</h2>
+          <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">Capítulo 3 • Menu 1 (Resultados &amp; Entregáveis)</span>
+          <h2 class="text-xl font-black text-[#1b365d] mt-1">Ajuste de Preço-Alvo, Planilha Excel (Padrão AGU) e Central de Peças</h2>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed">
+          <strong>🎯 Para que serve esta tela?</strong> É o painel de controle final da sua pesquisa de preços. Aqui você audita cada item individualmente, ajusta a cesta de preços se houver alguma cotação fora da realidade da sua região, confere a regularidade fiscal real das empresas (SICAF/RFB/FGTS/CNDT) e emite tanto o pacote completo <code>.ZIP</code> quanto peças avulsas.
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/03_aba1_central_pecas.png', 'Aba 1 — Consolidação Geral, Relatórios Oficiais, Certidões SICAF v2.0 e Painel de Inspeção por Item')">
-            <img src="assets/manual/03_aba1_central_pecas.png" alt="Central de Peças e Resultados da Pesquisa" class="w-full h-auto block" loading="lazy" />
+          <div class="shot-frame" onclick="openLightbox('assets/manual/03_aba1_central_pecas.png', 'Figura 3 — Painel de Consolidação Geral, Central de Peças e Inspeção por Item')">
+            <img src="assets/manual/03_aba1_central_pecas.png" alt="Central de Peças e Resultados" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 3 — Painel de Consolidação Geral, Central de Peças e Auditoria Individual por Item.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 3 — Painel de Resultados Saneados, Consolidação Geral e botões de documentos por item e por lote.</figcaption>
         </figure>
 
         <div class="space-y-4 text-xs leading-relaxed">
+          <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+            <h3 class="font-black text-amber-950 text-sm">🎯 Como ajustar a cesta até o Preço-Alvo desejado</h3>
+            <p class="text-slate-700">
+              Ao clicar em qualquer item na lista à esquerda (<strong>ITENS DO LOTE</strong>), a tabela de cotações abre à direita. Você pode <strong>marcar ou desmarcar as caixinhas</strong> de preços específicos (por exemplo, desmarcar uma compra de outra região com frete muito alto ou uma unidade de embalagem divergente). A cada clique, o sistema <strong>recalcula instantaneamente</strong> a Média, a Mediana, o CV% e o Valor Total do Lote — permitindo calibrar a cesta de forma 100% transparente e auditável (o motivo do expurgo fica registrado nos relatórios!).
+            </p>
+          </div>
+
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <h3 class="font-black text-[#1b365d] text-sm">📦 Estrutura do Processo Completo (.ZIP)</h3>
-              <ul class="list-disc pl-4 space-y-1 text-slate-700 font-mono text-[11px]">
-                <li>00_Indice_do_Processo.txt</li>
-                <li>00_Manual_Didatico_do_Processo.pdf</li>
-                <li>01_Consolidacao_Geral/ (Excel + PDF + DOCX + Nota Técnica AGU)</li>
-                <li>02_Pesquisa_por_Item/ (Mapas individuais PDF/DOCX/XLSX)</li>
-                <li>03_Analise_Estatistica_e_Justificativas/ (Infográficos + Justificativas IN 65)</li>
-                <li>04_Comprovantes_PNCP_Auditoria/ (Certidões SICAF v2.0 + Links PNCP + Certificado SHA-256)</li>
+              <h3 class="font-black text-[#1b365d] text-sm">📦 O que vem dentro do Processo Completo (.ZIP)</h3>
+              <ul class="space-y-1 text-slate-700">
+                <li><strong>00_Indice_do_Processo.txt:</strong> Lista organizada de todos os arquivos gerados.</li>
+                <li><strong>00_Manual_Didatico_do_Processo.pdf:</strong> Explicação pronta para anexar nos autos ensinando o auditor a ler o processo.</li>
+                <li><strong>01_Consolidacao_Geral/:</strong> Mapa Comparativo Excel, Caderno Consolidado PDF/DOCX e Nota Técnica AGU.</li>
+                <li><strong>02_Pesquisa_por_Item/:</strong> Mapas individuais (Word, PDF e Excel) de cada item.</li>
+                <li><strong>03_Analise_Estatistica_e_Justificativas/:</strong> Gráficos boxplot/dispersão e justificativas de saneamento.</li>
+                <li><strong>04_Comprovantes_PNCP_Auditoria/:</strong> Dossiê de Certidões SICAF v2.0, links PNCP e Certificado de Auditoria SHA-256.</li>
               </ul>
             </div>
+
             <div class="p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
-              <h3 class="font-black text-[#1b365d] text-sm">📊 Mapa Geral (.XLSX) — Orientação AGU</h3>
+              <h3 class="font-black text-[#1b365d] text-sm">📊 Mapa Geral (.XLSX) — Regra Técnica da AGU</h3>
               <p class="text-slate-700">
-                A planilha consolidada contém 4 abas (<em>Resumo Geral do Lote</em>, <em>Mapa Geral - Todas Cotações</em>, <em>Expurgos e Inconsistências</em> e <em>Resumo por Categoria</em>).
+                A planilha traz 4 abas integradas: <em>Resumo Geral do Lote</em>, <em>Mapa Geral - Todas Cotações</em>, <em>Expurgos e Inconsistências</em> e <em>Resumo por Categoria</em>.
               </p>
               <p class="text-slate-700">
-                <strong>Destaque AGU (Art. 6º IN 65):</strong> As colunas <strong>M</strong> e <strong>N</strong> calculam o Preço Unitário e Total sobre <strong>100% dos preços elegíveis</strong>, enquanto as colunas <strong>O, P e Q (PREÇO REF. 1, 2 e 3 ELEG.)</strong> evidenciam, em caráter meramente expositivo, os 3 preços elegíveis mais representativos da métrica escolhida (Mediana, Média ou Menor Preço).
+                <strong>Atendimento expresso à AGU (Art. 6º IN 65):</strong> As colunas <strong>M</strong> e <strong>N</strong> calculam a Média/Mediana/Menor Preço sobre <strong>todos os preços elegíveis</strong>. Logo ao lado, as colunas <strong>O, P e Q (PREÇO REF. 1, 2 e 3 ELEG.)</strong> exibem, em caráter meramente expositivo, os 3 preços elegíveis mais representativos da métrica escolhida — facilitando a conferência rápida pela Consultoria Jurídica.
               </p>
             </div>
+
             <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2">
-              <h3 class="font-black text-emerald-950 text-sm">🛡️ Certidões Reais SICAF v2.0 &amp; Peças Avulsas</h3>
-              <ul class="list-disc pl-4 space-y-1 text-slate-700">
-                <li><strong>Certidões (Word + PDF) / Raio-X:</strong> Consulta real via API Dados Abertos SICAF/CEIS/CNEP/TCU com <strong>datas de validade</strong> e <strong>hiperlinks diretos sem tela de login</strong> para conferência imediata.</li>
-                <li><strong>Central de Peças (3 Colunas):</strong> Emite avulsamente Nota Técnica AGU, Mapa Consolidado, Raio-X de Certidões, <strong>Matriz de Riscos (.DOCX — Manual SEGES Jul/2025)</strong> e <strong>Minuta Pré-Preenchida de DFD/TR (.DOCX)</strong>.</li>
+              <h3 class="font-black text-emerald-950 text-sm">🛡️ Central de Peças &amp; Certidões Reais SICAF v2.0</h3>
+              <ul class="space-y-1.5 text-slate-700">
+                <li><strong>Certidões (Word + PDF) / Raio-X:</strong> Consulta real no SICAF/CEIS/CNEP/TCU exibindo situação, <strong>data de validade</strong> de cada certidão (RFB/PGFN, FGTS, CNDT, SICAF) e <strong>hiperlink direto clicável sem tela de login</strong>.</li>
+                <li><strong>Central de Peças (botão no topo):</strong> Menu em 3 colunas para emitir peças avulsas sem baixar o ZIP inteiro, incluindo: <strong>Nota Técnica AGU</strong>, <strong>Matriz de Riscos (.DOCX — Manual SEGES Jul/2025)</strong> e <strong>Minuta Pré-Preenchida de DFD/TR (.DOCX)</strong>.</li>
               </ul>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 4: ABA 2A — PROCESSO DA DESPESA & PARECER JURÍDICO -->
+      <!-- CAPÍTULO 4: ABA 2A — PROCESSO DA DESPESA & PARECER JURÍDICO -->
       <section id="sec-aba2a" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
           <span class="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">Capítulo 4 • Menu 2 — Submódulo 2A</span>
           <h2 class="text-xl font-black text-[#1b365d] mt-1">Submódulo 2A — Processo da Despesa, Dispensas &amp; Parecer Jurídico</h2>
-          <p class="text-xs text-slate-500 mt-1">Auditoria jurídica preventiva completa de DFD, ETP, Termo de Referência, Aviso de Dispensa e Editais sob a Lei nº 14.133/2021 e IPPC AGU/MGI.</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed space-y-1">
+          <p><strong>🎯 Para que serve este submódulo?</strong> Ele atua como um <strong>Revisor Jurídico Preventivo</strong> antes de você enviar o processo para o Ordenador de Despesas, para a Consultoria Jurídica (CJU/AGU) ou publicar no PNCP. Ele encontra erros normativos, contradições entre DFD/ETP/TR/Aviso, peças faltantes e já entrega o texto corrigido pronto para publicação.</p>
+          <p><strong>📌 Exemplo prático:</strong> Você montou uma Dispensa Eletrônica (DFD + TR + Aviso) e quer ter certeza de que não citou artigo errado, não estourou o limite de valor e não esqueceu nenhuma peça obrigatória do Art. 72.</p>
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/04_aba2a_despesa_parecer.png', 'Submódulo 2A — Checklist das 11 Peças IPPC AGU/MGI + Art. 72 + Decreto 12.343/2024 e Upload de Autos')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/04_aba2a_despesa_parecer.png', 'Figura 4 — Submódulo 2A: Checklist das 11 Peças IPPC/Art. 72 e Auditoria Cirúrgica de Minutas')">
             <img src="assets/manual/04_aba2a_despesa_parecer.png" alt="Submódulo 2A Processo da Despesa" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 4 — Submódulo 2A com a barra alternadora (2A / 2B), área de upload múltiplo e Checklist das 11 Peças do IPPC/Art. 72.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 4 — Topo da Aba 2 mostrando o alternador 2A / 2B, o Checklist das 11 Peças do IPPC/Art. 72 e a área de envio de documentos.</figcaption>
         </figure>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">O que o Submódulo 2A faz automaticamente</h3>
-            <ul class="list-disc pl-4 space-y-1.5 text-slate-700">
-              <li><strong>Cruzamento Interdocumental:</strong> Aceita 1 PDF unificado dos autos ou múltiplos arquivos juntos (<code>DFD + ETP + TR + Aviso</code> em <code>.PDF</code>, <code>.DOCX</code> ou <code>.TXT</code>).</li>
-              <li><strong>Checklist das 11 Peças Obrigatórias (IPPC AGU/MGI + Art. 72):</strong> Verifica presença/ausência de DFD, ETP, Matriz de Riscos, TR, Estimativa IN 65, Parecer Jurídico / ON AGU nº 69/2021, Disponibilidade Orçamentária, Habilitação SICAF, Razão da Escolha, Justificativa de Preço e Autorização da Autoridade Competente.</li>
-              <li><strong>Trava Automática de Limites (Decreto nº 12.343/2024):</strong> Valida o valor estimado frente aos tetos vigentes de Dispensa de Licitação (<strong>R\$ 62.725,59</strong> para compras/serviços — Art. 75, II; <strong>R\$ 125.451,15</strong> para obras/engenharia — Art. 75, I), além de alertas do Novo DC, Sustentabilidade (ISO 20400) e Reforma Tributária 2026.</li>
-            </ul>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <h3 class="font-black text-[#1b365d] text-sm">Como usar na prática (Passo a Passo)</h3>
+            <div class="flex gap-2.5"><span class="step-badge">1</span><p>Na Aba 2, confirme que está selecionado o botão dourado <strong>2A. Processo da Despesa, Dispensas &amp; Parecer Jurídico</strong>.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">2</span><p>(Opcional) Escreva uma frase curta em <strong>Contexto do Processo</strong> (ex.: <em>"Dispensa Art. 75, II — Aquisição de tintas"</em>) para refinar ainda mais o parecer.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">3</span><p>Clique em <strong>📤 Selecionar Minuta ou Autos Completos</strong> e envie 1 PDF unificado do processo ou selecione vários arquivos juntos (ex.: <code>DFD.docx</code> + <code>ETP.pdf</code> + <code>TR.docx</code> + <code>Aviso.pdf</code>).</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">4</span><p>Analise o <strong>Checklist das 11 Peças</strong> e os achados jurídicos. Depois clique no botão superior para baixar simultaneamente o <strong>Documento Corrigido (.DOCX)</strong> e a <strong>Nota Técnica / Parecer (.PDF)</strong>.</p></div>
           </div>
+
           <div class="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Entregáveis Cirúrgicos (Prontos para Publicação)</h3>
+            <h3 class="font-black text-[#1b365d] text-sm">O que o motor verifica automaticamente</h3>
             <ul class="list-disc pl-4 space-y-1.5 text-slate-700">
-              <li><strong>Documento Original Corrigido (.DOCX):</strong> Preserva a diagramação da OM e aplica marcação jurídica visual — <del class="text-rose-700 font-bold">vermelho tachado</del> para trechos irregulares e <mark class="bg-yellow-200 px-1 font-bold">destaque amarelo</mark> para a redação saneada pronta para publicação.</li>
-              <li><strong>Nota Técnica Revisionada e Parecer Jurídico (.PDF):</strong> Peça formal com cabeçalho da Marinha do Brasil, quadros de apontamentos, base legal (Lei 14.133, INs SEGES, AGU e TCU), roteiro sequencial de assinatura e minutas complementares.</li>
-              <li><strong>Atalho Direto para Contratos:</strong> Clique em <strong>📜 Ir para Contratos AGU →</strong> para avançar ao Submódulo 2B.</li>
+              <li><strong>Checklist das 11 Peças IPPC AGU/MGI + Art. 72:</strong> DFD, ETP, Matriz de Riscos, TR, Pesquisa IN 65, Parecer Jurídico (ou dispensa de parecer pela ON AGU nº 69/2021), Disponibilidade Orçamentária, Habilitação SICAF, Razão da Escolha, Justificativa de Preço e Autorização da Autoridade.</li>
+              <li><strong>Trava de Limites de Dispensa (Decreto nº 12.343/2024):</strong> Avisa em vermelho crítico se o valor ultrapassar <strong>R\$ 62.725,59</strong> (compras/serviços — Art. 75, II) ou <strong>R\$ 125.451,15</strong> (obras/engenharia — Art. 75, I).</li>
+              <li><strong>Correção Cirúrgica Visual no Word:</strong> O arquivo <code>.DOCX</code> baixado preserva a formatação original e destaca em <del class="text-rose-700 font-bold">vermelho tachado</del> o trecho incorreto e em <mark class="bg-yellow-200 px-1 font-bold">amarelo</mark> a redação jurídica correta pronta para publicar.</li>
+              <li><strong>Alertas Transversais:</strong> Enquadramento no <em>Novo Divulgação de Compras (Novo DC)</em>, Sustentabilidade (ISO 20400) e Reforma Tributária 2026 (IBS/CBS).</li>
             </ul>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 5: ABA 2B.1 — DOSSIÊ -> CONTRATO (ART. 95) -->
+      <!-- CAPÍTULO 5: ABA 2B.1 — DOSSIÊ -> CONTRATO (ART. 95) -->
       <section id="sec-aba2b-dossie" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
           <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">Capítulo 5 • Menu 2 — Submódulo 2B (Painel 1)</span>
           <h2 class="text-xl font-black text-[#1b365d] mt-1">Submódulo 2B.1 — Dossiê de Despesa → Contrato (Filtro Art. 95)</h2>
-          <p class="text-xs text-slate-500 mt-1">Ingestor universal (.PDF, .DOCX ou .ZIP) com árvore decisória hermenêutica do Art. 95 da Lei nº 14.133/2021 e ON AGU nº 84/2024.</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed space-y-1">
+          <p><strong>🎯 Para que serve este submódulo?</strong> Você recebeu um arquivo ou pacote <code>.ZIP</code> de uma execução de despesa e está em dúvida: <em>"Isso precisa de Termo de Contrato formal, pode ser substituído por Nota de Empenho ou nem cabe contrato?"</em>. Este painel lê o arquivo, responde juridicamente com base no <strong>Art. 95 da Lei nº 14.133/2021 + ON AGU nº 84/2024</strong> e já extrai todos os dados para gerar a minuta em 1 clique.</p>
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/05_aba2b_dossie_art95.png', 'Submódulo 2B.1 — Ingestor Universal de Dossiê de Execução de Despesa com Filtro Art. 95')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/05_aba2b_dossie_art95.png', 'Figura 5 — Submódulo 2B.1: Importação de Dossiê de Despesa (.PDF, .DOCX ou .ZIP) e Filtro Art. 95')">
             <img src="assets/manual/05_aba2b_dossie_art95.png" alt="Submódulo 2B.1 Dossiê para Contrato" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 5 — Painel 1 do Submódulo 2B: upload de qualquer dossiê de execução de despesa (.PDF, .DOCX ou .ZIP).</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 5 — Painel 1 do Submódulo 2B (Dossiê → Contrato) com botão de envio para .PDF, .DOCX ou .ZIP.</figcaption>
         </figure>
 
-        <div class="space-y-3 text-xs leading-relaxed">
-          <p class="text-slate-700">
-            Envie qualquer arquivo ou pacote compactado (<code>.ZIP</code>) de uma execução de despesa (DFD, TR, Pesquisa de Preços, Nota de Empenho ou Ata SRP). O sistema lê todos os documentos internos com proteção anti-zip-bomb e aplica o <strong>Filtro Hermenêutico de Cabimento Contratual</strong>:
-          </p>
+        <div class="space-y-4 text-xs leading-relaxed">
+          <h3 class="font-black text-[#1b365d] text-sm">As 3 Decisões Jurídicas Possíveis (Árvore Hermenêutica Art. 95)</h3>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-              <div class="font-black text-emerald-900">✅ CONTRATO OBRIGATÓRIO</div>
-              <p class="text-slate-700 mt-1">Serviços contínuos, DEMO, obras/engenharia, entregas parceladas ou compras com obrigações futuras/garantia estendida (Art. 95, caput). Recomenda automaticamente o modelo exato da AGU.</p>
+            <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+              <div class="font-black text-emerald-900">✅ 1. CONTRATO OBRIGATÓRIO</div>
+              <p class="text-slate-700"><strong>Quando ocorre:</strong> Serviços contínuos, terceirização (DEMO), obras/engenharia, compras parceladas ou bens com assistência técnica/garantia estendida (Art. 95, caput).</p>
+              <p class="text-emerald-900 font-semibold">👉 O sistema identifica qual dos 10 modelos da AGU é o exato e libera o preenchimento automático.</p>
             </div>
-            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
-              <div class="font-black text-amber-900">⚖️ FACULTATIVO (SUBSTITUÍVEL POR NE)</div>
-              <p class="text-slate-700 mt-1">Dispensa em razão do valor (Art. 75, I/II) ou compra com entrega imediata e integral sem obrigações futuras (Art. 95, I e II + ON AGU nº 84/2024). Sugere o <em>Anexo Substitutivo à Nota de Empenho</em> ou permite emitir contrato pleno.</p>
+            <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+              <div class="font-black text-amber-900">⚖️ 2. FACULTATIVO (NOTA DE EMPENHO)</div>
+              <p class="text-slate-700"><strong>Quando ocorre:</strong> Dispensa por valor (Art. 75, I ou II) ou compra com entrega imediata e integral sem obrigações futuras (Art. 95, I e II + ON AGU nº 84/2024).</p>
+              <p class="text-amber-900 font-semibold">👉 O sistema recomenda o <em>Anexo Substitutivo à Nota de Empenho</em> (mais rápido), mas permite emitir o Contrato pleno se a OM preferir.</p>
             </div>
-            <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200">
-              <div class="font-black text-rose-900">🚫 INCOMPATÍVEL (BLOQUEADO)</div>
-              <p class="text-slate-700 mt-1">Bloqueia juridicamente a criação de contrato para despesas incompatíveis por natureza: <strong>Diárias/Passagens (SCDP)</strong>, <strong>Suprimento de Fundos (CPGF)</strong> e <strong>Reconhecimento de Dívida / Indenização (Art. 149)</strong>.</p>
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-1.5">
+              <div class="font-black text-rose-900">🚫 3. INCOMPATÍVEL (BLOQUEADO)</div>
+              <p class="text-slate-700"><strong>Quando ocorre:</strong> Diárias e Passagens (SCDP), Suprimento de Fundos (CPGF) ou Reconhecimento de Dívida / Indenização sem cobertura contratual (Art. 149).</p>
+              <p class="text-rose-900 font-semibold">👉 Por segurança jurídica, o botão de gerar contrato é bloqueado e o sistema explica o rito legal correto.</p>
             </div>
           </div>
-          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
-            <strong>Regra Zero Alucinação:</strong> O extrator captura NUP, UASG, Objeto, CNPJ, Valor Global e Dotação (PTRES/ND/NE). Tudo o que não constar expressamente no dossiê é mantido como <code>[PREENCHER: ...]</code>. Com 1 clique em <strong>✨ Carregar Dados no Criador AGU</strong>, o formulário do Painel 3 já abre preenchido.
+
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <h3 class="font-black text-[#1b365d] text-sm">Como funciona na prática</h3>
+            <div class="flex gap-2.5"><span class="step-badge">1</span><p>Clique em <strong>📤 Selecionar Dossiê de Despesa (.PDF / .DOCX / .ZIP)</strong> e envie o arquivo ou pacote completo dos autos.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">2</span><p>Veja o <strong>Veredito Art. 95</strong> e os campos extraídos (NUP, Objeto, CNPJ, Valor Global, PTRES/ND/NE). <strong>Regra Zero Alucinação:</strong> se algum dado não existir no arquivo, fica marcado como <code>[PREENCHER]</code> — nada é inventado.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">3</span><p>Se o contrato for cabível, clique em <strong>✨ Carregar Dados no Criador AGU</strong>. O sistema muda automaticamente para o Painel 3 com o modelo AGU correto já selecionado e o formulário preenchido!</p></div>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 6: ABA 2B.2 — CORRETOR DE CONTRATOS (ART. 92) -->
+      <!-- CAPÍTULO 6: ABA 2B.2 — CORRETOR DE CONTRATOS (ART. 92) -->
       <section id="sec-aba2b-corretor" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
           <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">Capítulo 6 • Menu 2 — Submódulo 2B (Painel 2)</span>
           <h2 class="text-xl font-black text-[#1b365d] mt-1">Submódulo 2B.2 — Corretor Cirúrgico de Contratos &amp; Aditivos (Art. 92)</h2>
         </div>
 
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed space-y-1">
+          <p><strong>🎯 Para que serve este submódulo?</strong> Para auditar <strong>uma minuta de contrato ou termo aditivo que já existe</strong> (por exemplo, enviada por um fornecedor, adaptada de outro órgão ou elaborada pela equipe) e verificar em segundos se falta alguma das <strong>19 cláusulas obrigatórias do Art. 92</strong> ou se existe alguma ilegalidade grave.</p>
+        </div>
+
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/06_aba2b_corretor_art92.png', 'Submódulo 2B.2 — Auditoria Cirúrgica de Contratos e Termos Aditivos nas 19 Cláusulas do Art. 92')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/06_aba2b_corretor_art92.png', 'Figura 6 — Submódulo 2B.2: Corretor Cirúrgico de Contratos e Aditivos nas 19 Cláusulas do Art. 92')">
             <img src="assets/manual/06_aba2b_corretor_art92.png" alt="Submódulo 2B.2 Corretor de Contratos" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 6 — Painel 2 do Submódulo 2B: envio de minuta (.DOCX, .PDF ou .ZIP) ou texto colado para auditoria contratual.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 6 — Painel 2 do Submódulo 2B: envie o arquivo (.DOCX/.PDF/.ZIP) ou cole o texto da minuta.</figcaption>
         </figure>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
           <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Verificações Jurídicas Executadas</h3>
-            <ul class="list-disc pl-4 space-y-1 text-slate-700">
-              <li><strong>Matriz das 19 Cláusulas Obrigatórias:</strong> Checagem inciso por inciso do <strong>Art. 92 (I a XIX)</strong> da Lei nº 14.133/2021 com painel visual de conformidade (✅/❌).</li>
-              <li><strong>Data-Base do Orçamento (Art. 92, § 3º):</strong> Alerta crítico se o reajuste estiver vinculado à data da assinatura ou proposta em vez da data do orçamento estimado.</li>
-              <li><strong>Limites de Aditivos (Art. 125 + Acórdão TCU 749/2010-P):</strong> Detecta acréscimos/supressões acima de 25% (ou 50% para reforma de edifício/equipamento) e proíbe compensação entre acréscimos e supressões.</li>
-              <li><strong>Vícios Graves &amp; Compliance 2026:</strong> Detecta citações à revogada Lei nº 8.666/1993, ausência de cláusula de divulgação no PNCP (Art. 94 — condição de eficácia), LGPD, Conta Vinculada/PCFP em contratos DEMO e Reforma Tributária 2026 (IBS/CBS).</li>
+            <h3 class="font-black text-[#1b365d] text-sm">O que o Corretor audita automaticamente</h3>
+            <ul class="list-disc pl-4 space-y-1.5 text-slate-700">
+              <li><strong>Matriz Visual dos 19 Incisos do Art. 92:</strong> Mostra em verde (✅) o que está presente e em vermelho (❌) o que foi omitido (objeto, vinculação ao edital/TR, preço, prazo de pagamento, dotação, garantias, fiscalização, sanções, extinção, foro etc.).</li>
+              <li><strong>Erro clássico de Data-Base (Art. 92, § 3º):</strong> Na Lei 14.133, o reajuste anual conta a partir da <strong>data do orçamento estimado</strong> (e NÃO da assinatura do contrato). O corretor flagra esse erro imediatamente.</li>
+              <li><strong>Trava de Termo Aditivo (Art. 125 + TCU 749/2010-P):</strong> Detecta acréscimos/supressões acima de <strong>25%</strong> (ou 50% em reforma) e alerta contra compensação ilegal entre acréscimos e supressões.</li>
+              <li><strong>Lei Revogada &amp; Regras 2026:</strong> Flagra qualquer resquício da revogada Lei nº 8.666/1993, ausência de cláusula de publicação no PNCP (Art. 94 — condição de eficácia), LGPD, Conta Vinculada (DEMO) e Reforma Tributária 2026.</li>
             </ul>
           </div>
-          <div class="p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Relatórios Exportáveis</h3>
-            <p class="text-slate-700">
-              Após a auditoria, o sistema calcula o <strong>Score de Conformidade (0–100)</strong>, classifica o nível de risco (<code>BAIXO</code>, <code>MODERADO</code>, <code>ALTO</code> ou <code>CRÍTICO</code>), apresenta a <strong>Redação Sugerida Padrão AGU</strong> para cada apontamento e permite baixar o <strong>Parecer de Auditoria Contratual</strong> em <strong>📄 .DOCX</strong> e <strong>📕 .PDF</strong>.
-            </p>
+          <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+            <h3 class="font-black text-emerald-950 text-sm">Como usar e o que você recebe</h3>
+            <div class="flex gap-2.5"><span class="step-badge">1</span><p>Deixe o seletor <strong>Tipo</strong> em <em>Detecção Automática</em> (ou escolha <em>Contrato</em> / <em>Termo Aditivo</em>).</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">2</span><p>Envie o arquivo em <strong>Selecionar Minuta</strong> ou cole o texto na caixa à direita e clique em <strong>🔍 Auditar Texto Colado</strong>.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">3</span><p>Para cada falha encontrada, o sistema já traz a <strong>Redação Sugerida Padrão AGU</strong> pronta para copiar e colar.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">4</span><p>Baixe o parecer formal completo clicando em <strong>📄 Parecer .DOCX</strong> ou <strong>📕 Parecer .PDF</strong>.</p></div>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 7: ABA 2B.3 — CRIADOR DE CONTRATOS AGU (10 MODELOS) -->
+      <!-- CAPÍTULO 7: ABA 2B.3 — CRIADOR DE CONTRATOS AGU (10 MODELOS) -->
       <section id="sec-aba2b-criador" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
           <span class="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full">Capítulo 7 • Menu 2 — Submódulo 2B (Painel 3)</span>
           <h2 class="text-xl font-black text-[#1b365d] mt-1">Submódulo 2B.3 — Criador Guiado de Contratos (10 Modelos Oficiais AGU)</h2>
         </div>
 
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed space-y-1">
+          <p><strong>🎯 Para que serve este submódulo?</strong> Para <strong>gerar do zero, em segundos</strong>, uma minuta contratual, termo aditivo, apostilamento, anexo à Nota de Empenho ou portaria de fiscalização 100% aderente aos modelos oficiais da <strong>Consultoria-Geral da União (CGU/AGU — Ger@AGU)</strong>, já com todas as 19 cláusulas do Art. 92 preenchidas e formatadas em Word (<code>.DOCX</code>) e <code>.PDF</code>.</p>
+        </div>
+
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/07_aba2b_criador_agu.png', 'Submódulo 2B.3 — Criador de Contratos Padrão CGU/AGU com Ponte Direta da Aba 1 e 10 Modelos Oficiais')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/07_aba2b_criador_agu.png', 'Figura 7 — Submódulo 2B.3: Criador de Contratos Padrão CGU/AGU com Ponte Direta da Aba 1')">
             <img src="assets/manual/07_aba2b_criador_agu.png" alt="Submódulo 2B.3 Criador de Contratos AGU" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 7 — Painel 3 do Submódulo 2B: formulário guiado padrão CGU/AGU (Ger@AGU) com ponte de importação da Aba 1.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 7 — Painel 3 do Submódulo 2B: ponte de importação da Aba 1, seletor dos 10 modelos AGU e campos estruturados.</figcaption>
         </figure>
 
         <div class="space-y-4 text-xs leading-relaxed">
-          <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
-            <strong>📥 Ponte Direta com a Aba 1:</strong> Clique em <strong>Importar Itens e Valores da Aba 1</strong> no banner azul-marinho para puxar automaticamente todos os itens pesquisados, códigos CATMAT/CATSER, quantidades, preços unitários saneados e valor global para a tabela do contrato!
+          <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+            <h3 class="font-black text-amber-950 text-sm">⚡ Passo a Passo Rápido (com Ponte da Aba 1)</h3>
+            <div class="flex gap-2.5"><span class="step-badge">1</span><p>Se você já pesquisou os preços na Aba 1, clique no botão dourado <strong>📥 Importar Itens e Valores da Aba 1</strong>. O sistema traz automaticamente todos os itens, quantidades, códigos CATMAT/CATSER, valores unitários e o valor global!</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">2</span><p>Escolha o <strong>Modelo Oficial CGU/AGU</strong> adequado na lista de 10 opções (consulte a tabela abaixo para saber exatamente qual escolher).</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">3</span><p>Preencha (ou revise) os dados do órgão, NUP, fornecedor, data-base do orçamento, índice de reajuste, vigência, dotação e fiscais. Qualquer campo deixado em branco sairá claramente marcado como <code>[PREENCHER: ...]</code>.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">4</span><p>Marque <strong>Incluir Notas Explicativas AGU</strong> se quiser as caixas azuis de orientação jurídica da AGU dentro do documento (excelente para revisão interna/CJU) ou desmarque para versão limpa de assinatura. Clique em <strong>📄 .DOCX</strong> ou <strong>📕 .PDF</strong>.</p></div>
           </div>
 
           <div>
-            <h3 class="font-black text-[#1b365d] text-sm mb-2">Os 10 Modelos Oficiais Disponíveis (Taxonomia CGU/AGU — Ger@AGU)</h3>
+            <h3 class="font-black text-[#1b365d] text-sm mb-2">Qual dos 10 Modelos AGU devo escolher?</h3>
             <div class="overflow-x-auto border border-slate-200 rounded-xl">
               <table class="w-full text-left border-collapse text-xs">
                 <thead class="bg-[#1b365d] text-white">
                   <tr>
                     <th class="p-2.5 w-8">#</th>
-                    <th class="p-2.5">Modelo Oficial</th>
-                    <th class="p-2.5">Quando Utilizar (Base Legal)</th>
+                    <th class="p-2.5 w-60">Modelo Oficial (Ger@AGU)</th>
+                    <th class="p-2.5">Quando usar na prática (com exemplo)</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
-                  <tr class="bg-white"><td class="p-2 font-black">1</td><td class="p-2 font-bold">Aquisição / Fornecimento Geral</td><td class="p-2">Compras com entrega única ou parcelada e garantia/obrigações futuras (Art. 92 Lei 14.133).</td></tr>
-                  <tr class="bg-slate-50"><td class="p-2 font-black">2</td><td class="p-2 font-bold">Fornecimento Contínuo</td><td class="p-2">Bens de necessidade permanente com vigência plurianual prorrogável até 10 anos (Arts. 106 e 107).</td></tr>
-                  <tr class="bg-white"><td class="p-2 font-black">3</td><td class="p-2 font-bold">Serviços por Escopo</td><td class="p-2">Serviço com entrega de produto/resultado definido; prorrogação automática do prazo de conclusão (Art. 111).</td></tr>
-                  <tr class="bg-slate-50"><td class="p-2 font-black">4</td><td class="p-2 font-bold">Serviços Contínuos SEM DEMO</td><td class="p-2">Serviços contínuos sem alocação exclusiva de postos de trabalho, com IMR/glosa (Art. 106).</td></tr>
-                  <tr class="bg-white"><td class="p-2 font-black">5</td><td class="p-2 font-bold">Serviços Contínuos COM DEMO</td><td class="p-2">Dedicação Exclusiva de Mão de Obra — inclui PCFP, Conta-Depósito Vinculada, Repactuação por CCT e diretrizes SEGES 2026.</td></tr>
-                  <tr class="bg-slate-50"><td class="p-2 font-black">6</td><td class="p-2 font-bold">Obra ou Serviço de Engenharia</td><td class="p-2">Alinhado ao IPPC Engenharia (SINAPI/SICRO, BDI, ART/RRT, recebimento provisório/definitivo).</td></tr>
-                  <tr class="bg-white"><td class="p-2 font-black">7</td><td class="p-2 font-bold">Substitutivo Art. 95 (Anexo à NE)</td><td class="p-2">Anexo de Obrigações vinculado à Nota de Empenho para dispensas por valor / entrega imediata (Art. 95, § 1º + ON AGU 84/2024).</td></tr>
-                  <tr class="bg-slate-50"><td class="p-2 font-black">8</td><td class="p-2 font-bold">Termo Aditivo</td><td class="p-2">Prorrogação de vigência (Art. 107) ou acréscimo/supressão dentro dos limites do Art. 125.</td></tr>
-                  <tr class="bg-white"><td class="p-2 font-black">9</td><td class="p-2 font-bold">Termo de Apostilamento</td><td class="p-2">Reajuste em sentido estrito (IPCA/INPC/INCC), repactuação ou alteração de dotação orçamentária (Art. 136 — dispensa parecer jurídico).</td></tr>
-                  <tr class="bg-slate-50"><td class="p-2 font-black">10</td><td class="p-2 font-bold">Portaria de Fiscal de Contrato</td><td class="p-2">Designação formal de Gestor e Fiscal Técnico/Administrativo (Art. 117 + Manual SEGES Jun/2025).</td></tr>
+                  <tr class="bg-white"><td class="p-2 font-black">1</td><td class="p-2 font-bold">Aquisição / Fornecimento Geral</td><td class="p-2">Compra de equipamentos, mobiliário ou insumos com entrega parcelada ou garantia contratual (ex.: aquisição de computadores com garantia on-site de 36 meses).</td></tr>
+                  <tr class="bg-slate-50"><td class="p-2 font-black">2</td><td class="p-2 font-bold">Fornecimento Contínuo</td><td class="p-2">Fornecimento recorrente essencial (ex.: água mineral, combustível, gás de cozinha) com vigência plurianual até 5/10 anos (Arts. 106–107).</td></tr>
+                  <tr class="bg-white"><td class="p-2 font-black">3</td><td class="p-2 font-bold">Serviços por Escopo</td><td class="p-2">Serviço com entrega de resultado único (ex.: elaboração de laudo técnico, pintura de prédio, revisão pontual de embarcação — Art. 111).</td></tr>
+                  <tr class="bg-slate-50"><td class="p-2 font-black">4</td><td class="p-2 font-bold">Serviços Contínuos SEM DEMO</td><td class="p-2">Serviços contínuos sem funcionários fixos alocados na OM (ex.: link de internet, manutenção preventiva de ar-condicionado por chamado, telefonia — com IMR/glosa).</td></tr>
+                  <tr class="bg-white"><td class="p-2 font-black">5</td><td class="p-2 font-bold">Serviços Contínuos COM DEMO</td><td class="p-2">Terceirização com postos fixos na OM (ex.: limpeza, copeiragem, vigilância). Já inclui cláusulas de PCFP, Conta-Depósito Vinculada e Repactuação por CCT.</td></tr>
+                  <tr class="bg-slate-50"><td class="p-2 font-black">6</td><td class="p-2 font-bold">Obra ou Serviço de Engenharia</td><td class="p-2">Reformas, construções e serviços de engenharia (alinhado ao IPPC Engenharia — SINAPI/SICRO, BDI, ART/RRT e recebimento provisório/definitivo).</td></tr>
+                  <tr class="bg-white"><td class="p-2 font-black">7</td><td class="p-2 font-bold">Substitutivo Art. 95 (Anexo à NE)</td><td class="p-2">Dispensas por valor ou compras de entrega imediata onde a Nota de Empenho substitui o contrato (Art. 95, § 1º + ON AGU nº 84/2024).</td></tr>
+                  <tr class="bg-slate-50"><td class="p-2 font-black">8</td><td class="p-2 font-bold">Termo Aditivo</td><td class="p-2">Para prorrogar vigência de contrato contínuo (Art. 107) ou acrescer/suprimir quantitativo até 25%/50% (Arts. 124–125).</td></tr>
+                  <tr class="bg-white"><td class="p-2 font-black">9</td><td class="p-2 font-bold">Termo de Apostilamento</td><td class="p-2">Reajuste anual simples por índice (IPCA/INPC/INCC) ou mudança de dotação orçamentária (Art. 136 — dispensa termo aditivo e parecer jurídico).</td></tr>
+                  <tr class="bg-slate-50"><td class="p-2 font-black">10</td><td class="p-2 font-bold">Portaria de Fiscal de Contrato</td><td class="p-2">Ato formal do Ordenador de Despesas designando o Gestor e o Fiscal do Contrato (Art. 117 + Manual SEGES Jun/2025).</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
-
-          <p class="text-slate-700">
-            Marque ou desmarque <strong>Incluir Notas Explicativas AGU</strong> (exibidas em caixa azul didática para revisão pela Consultoria Jurídica) e clique em <strong>📄 Gerar Minuta Padrão AGU (.DOCX)</strong> ou <strong>📕 Gerar Minuta Padrão AGU (.PDF)</strong>.
-          </p>
         </div>
       </section>
 
-      <!-- SEÇÃO 8: ABA 3 — RADAR DE IRP & ATAS SRP -->
+      <!-- CAPÍTULO 8: ABA 3 — RADAR DE IRP & ATAS SRP -->
       <section id="sec-aba3-irp" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
           <span class="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full">Capítulo 8 • Menu 3</span>
           <h2 class="text-xl font-black text-[#1b365d] mt-1">Aba 3 — Radar de IRP &amp; Atas SRP (Adesão / Carona)</h2>
-          <p class="text-xs text-slate-500 mt-1">Monitoramento em tempo real conectado à API Oficial de Dados Abertos do Compras.gov.br (Editais SRP e Atas de Registro de Preços vigentes).</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed space-y-1">
+          <p><strong>🎯 Para que serve este módulo?</strong> Antes de abrir uma licitação demorada do zero, você pode verificar se algum outro órgão federal/estadual já tem uma <strong>Ata de Registro de Preços (ARP) vigente</strong> para pegar <em>carona</em> (adesão — Art. 86 da Lei 14.133) ou um <strong>Edital SRP / IRP aberto</strong> para participar.</p>
+          <p><strong>⚡ Tecnologia Resiliente:</strong> Conectado diretamente à API Oficial de Dados Abertos do Compras.gov.br, consultando dezenas de milhares de oportunidades em tempo real.</p>
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/08_aba3_radar_irp.png', 'Aba 3 — Radar de IRP & Atas SRP com filtros por UF, Esfera, Status e Busca por Objeto')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/08_aba3_radar_irp.png', 'Figura 8 — Aba 3: Radar de IRP, Editais SRP e Atas de Registro de Preços Vigentes')">
             <img src="assets/manual/08_aba3_radar_irp.png" alt="Aba 3 Radar IRP e SRP" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 8 — Aba 3: Radar de IRP, Editais SRP e Atas de Registro de Preços vigentes para Adesão (Carona).</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 8 — Aba 3: barra de filtros rápidos por palavra-chave, status, UF e esfera, além dos cards com ações diretas.</figcaption>
         </figure>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Filtros e Pesquisa</h3>
-            <ul class="list-disc pl-4 space-y-1 text-slate-700">
-              <li><strong>Busca por Objeto / Palavra-chave:</strong> Ex.: <em>material de limpeza, combustível, informática, manutenção</em>.</li>
-              <li><strong>Status / Modalidade:</strong> Alterne entre <em>Oportunidades Abertas (Editais SRP + Atas)</em>, <em>Atas SRP Vigentes (Adesão/Carona)</em> ou <em>Editais SRP Recebendo Propostas</em>.</li>
-              <li><strong>Filtro por UF e Esfera:</strong> Use as pílulas rápidas de estado (BA, RJ, DF, SP, etc.) ou o seletor completo de UF e Esfera (Federal, Estadual, Municipal).</li>
-            </ul>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <h3 class="font-black text-[#1b365d] text-sm">Passo a passo para achar uma Ata ou Edital SRP</h3>
+            <div class="flex gap-2.5"><span class="step-badge">1</span><p>Digite o objeto que procura (ex.: <em>ar condicionado, combustível, papel, limpeza</em>) no campo de busca.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">2</span><p>Escolha o filtro de <strong>Status</strong>: <em>Atas SRP Vigentes (Adesão/Carona)</em> se quiser aderir a uma ata já pronta, ou <em>Editais SRP / Abertas</em> para ver licitações em andamento.</p></div>
+            <div class="flex gap-2.5"><span class="step-badge">3</span><p>Se quiser restringir geograficamente, clique na pílula do Estado desejado (ex.: <strong>BA</strong>, <strong>RJ</strong>, <strong>DF</strong>) ou selecione a Esfera (Federal, Estadual, Municipal).</p></div>
           </div>
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <h3 class="font-black text-[#1b365d] text-sm">Ações em Cada Card de Oportunidade</h3>
-            <ul class="list-disc pl-4 space-y-1 text-slate-700">
-              <li><strong>📋 Ver Itens e Importar:</strong> Abre o modal com todos os itens, quantidades e valores unitários da Ata ou Edital SRP. Você pode importar os itens diretamente para a <strong>Aba 1</strong> ou emitir o <strong>Ofício de Manifestação / Adesão (.DOCX + .PDF)</strong> e testar a <strong>Vantajosidade (Art. 86)</strong>.</li>
-              <li><strong>📊 Saldo / Caronas (nas Atas):</strong> Consulta na API v2 do Compras.gov.br o saldo disponível para adesão (limites de 50% por órgão e 200% no somatório — Art. 86, §§ 4º e 5º).</li>
-              <li><strong>🌐 PNCP Oficial ↗:</strong> Abre a página oficial da contratação no Portal Nacional de Contratações Públicas.</li>
+          <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2">
+            <h3 class="font-black text-emerald-950 text-sm">O que cada botão do Card faz</h3>
+            <ul class="space-y-2 text-slate-700">
+              <li><strong>📋 Ver Itens e Importar:</strong> Abre a lista completa de itens e preços registrados naquela Ata/Edital. Dentro desse modal você pode: (a) <strong>Importar os itens direto para a Aba 1</strong>; (b) Rodar o <strong>Estudo de Vantajosidade</strong> (compara o preço da Ata com a média de mercado); e (c) Baixar o <strong>Ofício de Adesão/Manifestação (.DOCX e .PDF)</strong> pronto para assinatura do Ordenador!</li>
+              <li><strong>📊 Saldo / Caronas (nas Atas):</strong> Verifica em tempo real o saldo disponível da Ata e os limites legais de carona (50% por órgão não participante e 200% no somatório global — Art. 86, §§ 4º e 5º).</li>
+              <li><strong>🌐 PNCP Oficial ↗:</strong> Abre a página pública oficial da compra no PNCP.</li>
             </ul>
           </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 9: ABA 4 — USUÁRIOS & ACESSOS -->
+      <!-- CAPÍTULO 9: ABA 4 — USUÁRIOS & ACESSOS -->
       <section id="sec-aba4-usuarios" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
         <div class="border-b border-slate-100 pb-3">
-          <span class="text-[10px] font-black uppercase tracking-wider text-purple-800 bg-purple-50 px-2.5 py-0.5 rounded-full">Capítulo 9 • Menu 4 (Administradores)</span>
-          <h2 class="text-xl font-black text-[#1b365d] mt-1">Aba 4 — Gestão de Usuários, Perfis RBAC e Acessos</h2>
+          <span class="text-[10px] font-black uppercase tracking-wider text-purple-800 bg-purple-50 px-2.5 py-0.5 rounded-full">Capítulo 9 • Menu 4 (Exclusivo Administradores)</span>
+          <h2 class="text-xl font-black text-[#1b365d] mt-1">Aba 4 — Gestão de Usuários, Perfis RBAC e Controle de Acessos</h2>
+        </div>
+
+        <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-slate-800 leading-relaxed">
+          <strong>🎯 Para que serve este módulo?</strong> Para o Encarregado / Administrador do sistema na OM controlar quem pode entrar no GovTech NLLC, atribuir o nível correto de permissão (RBAC) e desativar imediatamente o acesso de militares movimentados ou transferidos.
         </div>
 
         <figure class="space-y-2">
-          <div class="shot-frame" onclick="openLightbox('assets/manual/09_aba4_usuarios.png', 'Aba 4 — Painel Administrativo de Gestão de Usuários e Perfis de Acesso (RBAC)')">
+          <div class="shot-frame" onclick="openLightbox('assets/manual/09_aba4_usuarios.png', 'Figura 9 — Aba 4: Painel Administrativo de Gestão de Usuários e Perfis RBAC')">
             <img src="assets/manual/09_aba4_usuarios.png" alt="Aba 4 Gestão de Usuários" class="w-full h-auto block" loading="lazy" />
           </div>
-          <figcaption class="text-xs text-slate-500 text-center">Figura 9 — Aba 4 (visível apenas para Administradores): controle de militares/servidores autorizados e perfis RBAC.</figcaption>
+          <figcaption class="text-xs text-slate-500 text-center">Figura 9 — Aba 4 (visível apenas para Administradores): cadastro, edição de perfis e controle de status das contas.</figcaption>
         </figure>
 
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs leading-relaxed space-y-2">
-          <p class="text-slate-700">
-            Exibida exclusivamente para usuários com perfil <strong>Administrador</strong>. Permite cadastrar novos usuários da OM (NIP, posto/graduação, nome completo, e-mail institucional e perfil de permissão), ativar/desativar acessos imediatamente e auditar o status de cada conta no ecossistema Firebase Auth / Firestore da Capitania.
-          </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="font-black text-[#1b365d]">👑 Administrador</div>
+            <p class="text-slate-600 mt-1">Acesso total a todos os módulos, gestão de contas de usuários, redefinição de perfis e auditoria completa.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="font-black text-[#1b365d]">⚙️ Operador / Equipe de Obtenção</div>
+            <p class="text-slate-600 mt-1">Executa pesquisas de preços, importa PDFs Gov, gera ZIPs, audita minutas (2A), cria/corrige contratos AGU (2B) e consulta o Radar IRP (3).</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="font-black text-[#1b365d]">🔍 Auditor / Consulta</div>
+            <p class="text-slate-600 mt-1">Visualiza processos salvos, confere a Trilha de Auditoria SHA-256 e verifica certidões/documentos para controle interno.</p>
+          </div>
         </div>
       </section>
 
-      <!-- SEÇÃO 10: FAQ E BOAS PRÁTICAS -->
+      <!-- CAPÍTULO 10: FAQ E BOAS PRÁTICAS -->
       <section id="sec-faq" class="manual-sec bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-4">
         <div class="border-b border-slate-100 pb-3">
-          <span class="text-[10px] font-black uppercase tracking-wider text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">Capítulo 10</span>
-          <h2 class="text-xl font-black text-[#1b365d] mt-1">Perguntas Frequentes e Boas Práticas de Auditoria</h2>
+          <span class="text-[10px] font-black uppercase tracking-wider text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">Capítulo 10 • Guia Rápido</span>
+          <h2 class="text-xl font-black text-[#1b365d] mt-1">Dúvidas Frequentes e Boas Práticas perante AGU / TCU / CGU</h2>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-relaxed">
           <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
-            <div class="font-black text-[#1b365d]">1. A primeira consulta demorou alguns segundos. É normal?</div>
-            <p class="text-slate-600">Sim. Se o servidor esteve inativo, ele realiza uma reativação automática (~15–30s). O sistema já possui retentativa automática transparente em caso de 502/503/504.</p>
+            <div class="font-black text-[#1b365d]">1. A primeira pesquisa do dia demorou ~20 segundos. Travou?</div>
+            <p class="text-slate-600">Não! Quando o servidor em nuvem fica sem uso por algum tempo, ele entra em economia de energia e desperta automaticamente na primeira requisição. O aplicativo faz retentativa automática transparente — basta aguardar alguns segundos.</p>
           </div>
           <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
-            <div class="font-black text-[#1b365d]">2. Os 3 preços nas colunas O, P e Q do Excel alteram a Média ou Mediana?</div>
-            <p class="text-slate-600">Não. O cálculo oficial das colunas I, J, M e N continua sendo feito sobre <strong>100% das cotações válidas</strong>. As colunas O–Q são meramente expositivas para atender à recomendação técnica da AGU (Art. 6º IN 65/2021).</p>
+            <div class="font-black text-[#1b365d]">2. Os 3 preços nas colunas O, P e Q do Excel mudam a Média ou Mediana?</div>
+            <p class="text-slate-600">De forma alguma. As colunas I, J, M e N continuam sendo calculadas sobre <strong>100% dos preços elegíveis</strong>. As colunas O–Q existem apenas para evidenciar 3 preços representativos conforme orientação técnica da AGU (Art. 6º da IN 65/2021).</p>
           </div>
           <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
-            <div class="font-black text-[#1b365d]">3. Por que o Criador de Contratos deixou campos com [PREENCHER]?</div>
-            <p class="text-slate-600">Por segurança jurídica (<em>Regra Zero Alucinação</em>): o sistema nunca inventa CNPJ, NUP, dotação ou representante legal. Tudo que não estava no dossiê fica destacado para preenchimento seguro pelo agente.</p>
+            <div class="font-black text-[#1b365d]">3. Por que o Contrato gerado trouxe alguns campos como [PREENCHER]?</div>
+            <p class="text-slate-600">Por segurança jurídica absoluta (<em>Regra Zero Alucinação</em>): o sistema jamais inventa CNPJ, NUP, PTRES ou representante legal. Tudo que não constava no dossiê fica em destaque para preenchimento consciente antes da assinatura.</p>
           </div>
           <div class="p-4 rounded-xl border border-slate-200 space-y-1.5">
-            <div class="font-black text-[#1b365d]">4. Os links das certidões pedem senha?</div>
-            <p class="text-slate-600">Não. O motor SICAF v2.0 gera hiperlinks públicos de consulta direta (sem tela de login) acompanhados das datas de validade de cada certidão.</p>
+            <div class="font-black text-[#1b365d]">4. Os links das certidões e do PNCP nos relatórios pedem senha?</div>
+            <p class="text-slate-600">Não. Tanto os links PNCP das compras quanto os hiperlinks das Certidões SICAF v2.0 (com data de validade) apontam para consultas públicas oficiais sem tela de login, facilitando o trabalho de auditores e da CJU.</p>
           </div>
         </div>
       </section>
 
       <footer class="text-center text-[11px] text-slate-400 py-4">
-        Sistema GovTech NLLC • Marinha do Brasil — Capitania Fluvial de Juazeiro (UASG 782340) • Manual Operacional Integrado (v2026)
+        Sistema GovTech NLLC • Marinha do Brasil — Capitania Fluvial de Juazeiro (UASG 782340) • Manual Didático Operacional (Edição 2026)
       </footer>
     </main>
   </div>
@@ -558,7 +654,6 @@
       });
     }
 
-    // Destaca item ativo no sumário lateral ao rolar
     const navLinks = Array.from(document.querySelectorAll("#manualNav a"));
     const sections = navLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
     window.addEventListener("scroll", () => {
