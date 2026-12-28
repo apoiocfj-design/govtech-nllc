@@ -590,6 +590,10 @@
           <i data-lucide="users" class="w-3.5 h-3.5"></i>
           <span>4. Usuários &amp; Acessos</span>
         </button>
+        <button id="tabBtnManual" onclick="openSystemManualModal()" class="ml-auto px-3.5 py-1.5 rounded-lg text-xs font-black text-[#f5d07d] bg-white/5 hover:bg-white/15 border border-[#c5a365]/40 transition flex items-center gap-1.5 whitespace-nowrap" title="Abrir Manual Pormenorizado de Operação do Sistema (ilustrado com prints)">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span>Manual de Uso</span>
+        </button>
       </div>
     </nav>
   </header>
@@ -12874,8 +12878,60 @@
           alert(err.message);
         }
       };
+      window.openSystemManualModal = function () {
+        const modal = document.getElementById("modalSystemManual");
+        const iframe = document.getElementById("systemManualIframe");
+        if (!modal) return;
+        if (iframe && (!iframe.getAttribute("src") || iframe.getAttribute("src") === "about:blank")) {
+          iframe.setAttribute("src", "manual.html");
+        }
+        modal.classList.remove("hidden");
+      };
+
+      window.closeSystemManualModal = function () {
+        document.getElementById("modalSystemManual")?.classList.add("hidden");
+      };
+
+      window.printSystemManualIframe = function () {
+        const iframe = document.getElementById("systemManualIframe");
+        try {
+          if (iframe && iframe.contentWindow) {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+            return;
+          }
+        } catch (e) {}
+        window.open("manual.html", "_blank");
+      };
     })();
   </script>
+
+  <!-- MODAL EMBUTIDO: MANUAL PORMENORIZADO DE OPERAÇÃO DO SISTEMA -->
+  <div id="modalSystemManual" class="hidden fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 no-print" onclick="closeSystemManualModal()">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-300 w-full max-w-[1440px] h-[92vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
+      <div class="bg-[#0e1a2b] text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#c5a365]/40">
+        <div class="flex items-center gap-2.5">
+          <span class="text-lg">📘</span>
+          <div>
+            <div class="text-[10px] font-black uppercase tracking-wider text-[#e5cfa0]">Documentação Oficial Integrada</div>
+            <h3 class="text-xs sm:text-sm font-black">Manual Pormenorizado de Operação — Sistema GovTech NLLC</h3>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="printSystemManualIframe()" class="px-3 py-1.5 rounded-lg text-xs font-black bg-[#c5a365] hover:bg-[#d6b676] text-[#0e1a2b] transition">
+            🖨️ Imprimir / PDF
+          </button>
+          <a href="manual.html" target="_blank" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition">
+            ↗ Tela Cheia
+          </a>
+          <button onclick="closeSystemManualModal()" class="px-3 py-1.5 rounded-lg text-xs font-black bg-rose-600 hover:bg-rose-500 text-white transition">
+            ✕ Fechar
+          </button>
+        </div>
+      </div>
+      <iframe id="systemManualIframe" src="about:blank" title="Manual de Uso do Sistema GovTech NLLC" class="w-full flex-1 border-0 bg-[#f3f6f9]"></iframe>
+    </div>
+  </div>
 
 </body>
 </html>
